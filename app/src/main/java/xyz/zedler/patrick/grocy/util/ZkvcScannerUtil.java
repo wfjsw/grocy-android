@@ -1,6 +1,13 @@
 package xyz.zedler.patrick.grocy.util;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.util.Log;
 import android.view.KeyEvent;
 
@@ -43,6 +50,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private static final String TAG = ZkvcScannerUtil.class.getSimpleName();
     private static final Charset GBK = Charset.forName("GBK");
     private final MainActivity activity;
+    private final Context vendorContext;
     private final BarcodeListener barcodeListener;
     private final ModeListener modeListener;
     private final ExecutorService decodeExecutor = Executors.newSingleThreadExecutor();
@@ -64,6 +72,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         MainActivity activity, BarcodeListener barcodeListener, ModeListener modeListener
     ) {
         this.activity = activity;
+        this.vendorContext = new VendorContext(activity.getApplicationContext());
         this.barcodeListener = barcodeListener;
         this.modeListener = modeListener;
     }
@@ -71,11 +80,11 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     public void activate() {
         if (active || unavailable) return;
         try {
-            Adapt.init(activity.getApplicationContext());
+            Adapt.init(vendorContext);
             keyManager = Adapt.getKeymanagerInstance();
             if (keyManager != null) keyManager.setKeyHandler(this);
             scanner = ScanReader.getScannerInstance();
-            if (scanner == null || !scanner.open(activity.getApplicationContext())) {
+            if (scanner == null || !scanner.open(vendorContext)) {
                 closeScanner();
                 // RFID-capable models need not have a barcode head.
                 active = true;
@@ -281,4 +290,19 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     public interface BarcodeListener { void onBarcodeRecognized(String barcode, byte[] barcodeBytes); }
+
+    /** The legacy SDK uses two-argument receiver registration, which needs a flag on Android 13+. */
+    private static class VendorContext extends ContextWrapper {
+        VendorContext(Context base) { super(base); }
+
+        @Override
+        @SuppressLint("UnspecifiedRegisterReceiverFlag")
+        public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // These vendor broadcasts originate from the system scanner/RFID services.
+                return super.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+            }
+            return super.registerReceiver(receiver, filter);
+        }
+    }
 }
