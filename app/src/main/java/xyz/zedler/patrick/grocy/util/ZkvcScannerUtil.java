@@ -61,6 +61,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private final ModeListener modeListener;
     private final ExecutorService decodeExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean decodeInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean scannerReady = new AtomicBoolean(false);
     private final Object modeLock = new Object();
 
     private Scanner scanner;
@@ -246,10 +247,11 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private boolean scanBarcode() {
         if (!active || scanner == null) return false;
         Log.i(TAG, "Barcode trigger received; scanner=" + scanner.getClass().getSimpleName());
-        startBarcodeLight();
         if (!decodeInProgress.compareAndSet(false, true)) return true;
         decodeExecutor.execute(() -> {
             try {
+                if (!active || mode != Mode.BARCODE || scanner == null) return;
+                startBarcodeLight();
                 if (!active || mode != Mode.BARCODE || scanner == null) return;
                 byte[] data = scanner.decode();
                 dispatch(decodeBarcode(data), false);
@@ -261,6 +263,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     private void startBarcodeLight() {
+        if (scannerReady.get()) return;
         releaseCameraPreview();
         Intent cameraState = new Intent("com.barcode.CameraOpenState");
         cameraState.setPackage("com.barcode.reboot");
@@ -270,6 +273,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         open.setPackage("com.barcode.scanner");
         activity.sendBroadcast(open);
         android.os.SystemClock.sleep(3000);
+        scannerReady.set(true);
         try {
             java.lang.reflect.Method start = scanner.getClass().getMethod("startScan");
             start.invoke(scanner);
@@ -314,9 +318,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         }
         if (key == KeyManager.KEY_TRIG || key == KeyManager.KEY_SCAN
             || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2) {
-            activity.runOnUiThread(() -> {
-                if (mode == Mode.BARCODE) scanBarcode(); else scanRfid();
-            });
+            if (mode == Mode.BARCODE) scanBarcode(); else scanRfid();
             return true;
         }
         return false;
@@ -467,6 +469,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                 activity.getString(R.string.zkvc_scan_received, activity.getString(mode.label), normalized),
                 false
             );
+            Log.i(TAG, "Delivering scan result: " + normalized);
             barcodeListener.onBarcodeRecognized(normalized, new byte[0]);
         });
     }
