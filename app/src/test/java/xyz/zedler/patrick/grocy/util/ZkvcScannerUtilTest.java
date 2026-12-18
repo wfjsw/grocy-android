@@ -13,6 +13,7 @@ import com.pda.rfid.hf.HF;
 import com.pda.rfid.uhf.Tag6C;
 import com.pda.rfid.uhf.UHF;
 import com.pda.rfid.uhf.UHFReader;
+import com.pda.scanner.Scanner;
 import com.port.KerHandler;
 
 import xyz.zedler.patrick.grocy.Constants;
@@ -27,6 +28,8 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 import org.junit.Test;
+
+import java.lang.reflect.Field;
 
 public class ZkvcScannerUtilTest {
     @Test
@@ -176,5 +179,123 @@ public class ZkvcScannerUtilTest {
         assertEquals(true, ZkvcScannerUtil.isTriggerKey(KeyEvent.KEYCODE_F9));
         assertEquals(true, ZkvcScannerUtil.isTriggerKey(KeyEvent.KEYCODE_BREAK));
         assertEquals(false, ZkvcScannerUtil.isTriggerKey(KeyEvent.KEYCODE_ENTER));
+    }
+
+    private static ZkvcScannerUtil activeScanner(MainActivity activity, Scanner scanner)
+        throws Exception {
+        SharedPreferences preferences = mock(SharedPreferences.class);
+        ZkvcScannerUtil util = new ZkvcScannerUtil(
+            activity, mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        Field active = ZkvcScannerUtil.class.getDeclaredField("active");
+        active.setAccessible(true);
+        active.setBoolean(util, true);
+        Field reader = ZkvcScannerUtil.class.getDeclaredField("scanner");
+        reader.setAccessible(true);
+        reader.set(util, scanner);
+        return util;
+    }
+
+    @Test
+    public void rfidTriggerAndScanKeyDecodeBarcode() throws Exception {
+        Scanner reader = mock(Scanner.class);
+        when(reader.decode()).thenReturn("123".getBytes(StandardCharsets.UTF_8));
+        MainActivity activity = mock(MainActivity.class);
+        activity.hapticUtil = mock(HapticUtil.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(activity).runOnUiThread(org.mockito.ArgumentMatchers.any());
+        ZkvcScannerUtil util = activeScanner(activity, reader);
+
+        util.keyDownHandle(KeyManager.KEY_TRIG);
+        verify(reader, org.mockito.Mockito.timeout(1000)).decode();
+        util.keyDownHandle(KeyManager.KEY_SCAN);
+        util.keyUpHandle(KeyManager.KEY_TRIG);
+
+        verify(reader, org.mockito.Mockito.timeout(1000).times(2)).decode();
+    }
+
+    @Test
+    public void leftKeyChangesModeWithoutStartingBarcodeDecode() throws Exception {
+        Scanner reader = mock(Scanner.class);
+        MainActivity activity = mock(MainActivity.class);
+        activity.hapticUtil = mock(HapticUtil.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(activity).runOnUiThread(org.mockito.ArgumentMatchers.any());
+        ZkvcScannerUtil util = activeScanner(activity, reader);
+
+        util.keyDownHandle(KeyManager.KEY_L1);
+
+        assertEquals(ZkvcScannerUtil.Mode.UHF, util.getMode());
+        verify(reader, never()).decode();
+    }
+
+    @Test
+    public void deactivateRestoresVendorScanKeyBeforeClosing() throws Exception {
+        Scanner reader = mock(Scanner.class);
+        ZkvcScannerUtil util = activeScanner(mock(MainActivity.class), reader);
+
+        util.deactivate();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(reader);
+        order.verify(reader).cancel();
+        order.verify(reader).enableBlockScankey(true);
+        order.verify(reader).close();
+    }
+
+    @Test
+    public void failedUhfInventoryStopsAndClosesReader() throws Exception {
+        UHF reader = mock(UHF.class);
+        Tag6C tag6c = mock(Tag6C.class);
+        UHFReader._Tag6C = tag6c;
+        when(reader.OpenConnect(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(tag6c.GetEPC(1, 1)).thenReturn(1);
+        MainActivity activity = mock(MainActivity.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(activity).runOnUiThread(org.mockito.ArgumentMatchers.any());
+        ZkvcScannerUtil util = activeScanner(activity, mock(Scanner.class));
+        Field mode = ZkvcScannerUtil.class.getDeclaredField("mode");
+        mode.setAccessible(true);
+        mode.set(util, ZkvcScannerUtil.Mode.UHF);
+        Field uhf = ZkvcScannerUtil.class.getDeclaredField("uhf");
+        uhf.setAccessible(true);
+        uhf.set(util, reader);
+
+        util.keyDownHandle(KeyManager.KEY_TRIG);
+
+        verify(tag6c, org.mockito.Mockito.timeout(1000)).GetEPC(1, 1);
+        verify(reader, org.mockito.Mockito.timeout(1000)).Stop();
+        verify(reader, org.mockito.Mockito.timeout(1000)).CloseConnect();
+    }
+
+    @Test
+    public void uhfStartExceptionStopsAndClosesReader() throws Exception {
+        UHF reader = mock(UHF.class);
+        when(reader.OpenConnect(org.mockito.ArgumentMatchers.any())).thenThrow(
+            new RuntimeException("failure")
+        );
+        MainActivity activity = mock(MainActivity.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(activity).runOnUiThread(org.mockito.ArgumentMatchers.any());
+        ZkvcScannerUtil util = activeScanner(activity, mock(Scanner.class));
+        Field mode = ZkvcScannerUtil.class.getDeclaredField("mode");
+        mode.setAccessible(true);
+        mode.set(util, ZkvcScannerUtil.Mode.UHF);
+        Field uhf = ZkvcScannerUtil.class.getDeclaredField("uhf");
+        uhf.setAccessible(true);
+        uhf.set(util, reader);
+
+        util.keyDownHandle(KeyManager.KEY_TRIG);
+
+        verify(reader, org.mockito.Mockito.timeout(1000)).Stop();
+        verify(reader, org.mockito.Mockito.timeout(1000)).CloseConnect();
     }
 }

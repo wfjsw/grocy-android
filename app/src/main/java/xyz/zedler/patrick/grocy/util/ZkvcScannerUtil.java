@@ -147,6 +147,11 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         try {
             if (scanner != null) scanner.cancel();
         } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to cancel ZKVC scan", e); }
+        try {
+            if (scanner != null) scanner.enableBlockScankey(true);
+        } catch (RuntimeException | LinkageError e) {
+            Log.w(TAG, "Unable to restore ZKVC scan key", e);
+        }
         closeScanner();
     }
 
@@ -175,23 +180,15 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
             receiverField.setAccessible(true);
             Object receiver = receiverField.get(manager);
             if (receiver != null && !receiverRegistered) {
-                vendorContext.registerReceiver((BroadcastReceiver) receiver, vendorKeyFilter());
+                // Adapt.init() -> HYH830KeyManager.setContext() owns the registration.
+                // Do not register this same receiver again, or every key event is delivered
+                // twice (and HY830's key_pressed guard can suppress the second delivery).
                 keyReceiver = receiver;
                 receiverRegistered = true;
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.w(TAG, "Unable to register HY830 key receiver", e);
         }
-    }
-
-    private static IntentFilter vendorKeyFilter() {
-        IntentFilter filter = new IntentFilter();
-        for (String action : new String[]{"com.eastaeon.rfidkey", "com.eastaeon.scankey",
-            "com.eastaeon.floatingbutton", "com.barcode.android"}) {
-            filter.addAction(action + ".KEY_DOWN");
-            filter.addAction(action + ".KEY_UP");
-        }
-        return filter;
     }
 
     private void unregisterVendorReceiver() {
@@ -256,11 +253,12 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
 
     @Override public boolean keyDownHandle(int key) {
         if (!active) return false;
-        if (key == KeyManager.KEY_TRIG || key == KeyManager.KEY_L1 || key == KeyManager.KEY_L2) {
+        if (key == KeyManager.KEY_L1 || key == KeyManager.KEY_L2) {
             activity.runOnUiThread(this::nextMode);
             return true;
         }
-        if (key == KeyManager.KEY_SCAN || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2) {
+        if (key == KeyManager.KEY_TRIG || key == KeyManager.KEY_SCAN
+            || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2) {
             activity.runOnUiThread(() -> {
                 if (mode == Mode.BARCODE) scanBarcode(); else scanRfid();
             });
@@ -271,7 +269,8 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
 
     @Override public boolean keyUpHandle(int key) {
         if (active && uhfReading && (key == KeyManager.KEY_SCAN
-            || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2)) {
+            || key == KeyManager.KEY_TRIG || key == KeyManager.KEY_R1
+            || key == KeyManager.KEY_R2)) {
             stopUhf();
             return true;
         }
@@ -340,9 +339,14 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                     if (uhf.OpenConnect(this)) {
                         // Vendor 6C example: antenna 1, ping-pong inventory; OutPutEPC reports tags.
                         int result = UHFReader._Tag6C.GetEPC(1, 1);
-                        if (result != 0) notifyStatus(R.string.zkvc_rfid_error);
-                        uhfReading = true;
-                        notifyStatus(R.string.zkvc_scanning_uhf);
+                        if (result != 0) {
+                            stopUhf();
+                            uhf.CloseConnect();
+                            notifyStatus(R.string.zkvc_rfid_error);
+                        } else {
+                            uhfReading = true;
+                            notifyStatus(R.string.zkvc_scanning_uhf);
+                        }
                     } else notifyStatus(R.string.zkvc_uhf_unavailable);
                 } else if (mode == Mode.HF) {
                     if (hf == null) hf = HFReader.getHFInstance();
@@ -357,6 +361,14 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                 }
             } catch (RuntimeException | LinkageError e) {
                 Log.e(TAG, "ZKVC RFID scan failed", e);
+                if (mode == Mode.UHF) {
+                    stopUhf();
+                    try {
+                        if (uhf != null) uhf.CloseConnect();
+                    } catch (RuntimeException | LinkageError closeError) {
+                        Log.w(TAG, "Unable to close UHF after scan failure", closeError);
+                    }
+                }
                 notifyStatus(R.string.zkvc_rfid_error);
             }
         });
