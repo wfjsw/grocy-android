@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
@@ -12,6 +13,7 @@ import android.util.Log;
 import android.view.KeyEvent;
 
 import androidx.annotation.StringRes;
+import androidx.preference.PreferenceManager;
 
 import com.pda.rfid.EPCModel;
 import com.pda.rfid.IAsynchronousMessage;
@@ -48,9 +50,11 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     public interface ModeListener { void onModeChanged(Mode mode, boolean available); }
 
     private static final String TAG = ZkvcScannerUtil.class.getSimpleName();
+    private static final String PREF_HF_ENABLED = "zkvc_hf_enabled";
     private static final Charset GBK = Charset.forName("GBK");
     private final MainActivity activity;
     private final Context vendorContext;
+    private final SharedPreferences preferences;
     private final BarcodeListener barcodeListener;
     private final ModeListener modeListener;
     private final ExecutorService decodeExecutor = Executors.newSingleThreadExecutor();
@@ -73,12 +77,14 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     ) {
         this.activity = activity;
         this.vendorContext = new VendorContext(activity.getApplicationContext());
+        this.preferences = PreferenceManager.getDefaultSharedPreferences(activity);
         this.barcodeListener = barcodeListener;
         this.modeListener = modeListener;
     }
 
     public void activate() {
         if (active || unavailable) return;
+        if (!isHfEnabled() && mode == Mode.HF) mode = Mode.BARCODE;
         try {
             Adapt.init(vendorContext);
             keyManager = Adapt.getKeymanagerInstance();
@@ -201,12 +207,22 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         synchronized (modeLock) {
             Mode[] modes = Mode.values();
             mode = modes[(mode.ordinal() + 1) % modes.length];
+            if (!isHfEnabled() && mode == Mode.HF) mode = Mode.BARCODE;
         }
         showMode();
     }
 
+    public boolean isHfEnabled() {
+        return preferences.getBoolean(PREF_HF_ENABLED, true);
+    }
+
+    public void setHfEnabled(boolean enabled) {
+        preferences.edit().putBoolean(PREF_HF_ENABLED, enabled).apply();
+        if (!enabled && mode == Mode.HF) selectMode(Mode.BARCODE);
+    }
+
     public void selectMode(Mode selected) {
-        if (!active || selected == null) return;
+        if (!active || selected == null || (selected == Mode.HF && !isHfEnabled())) return;
         stopUhf();
         synchronized (modeLock) { mode = selected; }
         showMode();

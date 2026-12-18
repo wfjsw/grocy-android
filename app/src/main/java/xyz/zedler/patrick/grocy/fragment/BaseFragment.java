@@ -163,13 +163,21 @@ public class BaseFragment extends Fragment {
     zkvcModeButton.setText(mode.label);
     zkvcModeButton.setVisibility(available ? Button.VISIBLE : Button.GONE);
     zkvcModeButton.setOnClickListener(v -> {
-      ZkvcScannerUtil.Mode[] modes = ZkvcScannerUtil.Mode.values();
-      String[] names = new String[modes.length];
+      ZkvcScannerUtil.Mode[] modes = getZkvcScannerUtil().isHfEnabled()
+          ? ZkvcScannerUtil.Mode.values()
+          : new ZkvcScannerUtil.Mode[]{ZkvcScannerUtil.Mode.BARCODE, ZkvcScannerUtil.Mode.UHF};
+      String[] names = new String[modes.length + 1];
       for (int i = 0; i < modes.length; i++) names[i] = getString(modes[i].label);
+      names[modes.length] = getString(R.string.zkvc_hf_enabled);
       new MaterialAlertDialogBuilder(requireContext())
           .setTitle(R.string.zkvc_mode_title)
           .setSingleChoiceItems(names, getZkvcScannerUtil().getMode().ordinal(), (dialog, which) -> {
-            getZkvcScannerUtil().selectMode(modes[which]);
+            if (which == modes.length) {
+              getZkvcScannerUtil().setHfEnabled(!getZkvcScannerUtil().isHfEnabled());
+              showZkvcMode(getZkvcScannerUtil().getMode(), true);
+            } else {
+              getZkvcScannerUtil().selectMode(modes[which]);
+            }
             dialog.dismiss();
           })
           .setNegativeButton(R.string.action_close, null)
