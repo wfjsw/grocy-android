@@ -261,13 +261,36 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     private void startBarcodeLight() {
+        releaseCameraPreview();
+        Intent cameraState = new Intent("com.barcode.CameraOpenState");
+        cameraState.setPackage("com.barcode.reboot");
+        cameraState.putExtra("setting_name", "off");
+        activity.sendBroadcast(cameraState);
+        Intent open = new Intent("com.barcode.scanner.action.OPEN_BARCODE_RFID");
+        open.setPackage("com.barcode.scanner");
+        activity.sendBroadcast(open);
+        android.os.SystemClock.sleep(3000);
         try {
             java.lang.reflect.Method start = scanner.getClass().getMethod("startScan");
             start.invoke(scanner);
             Log.i(TAG, "Barcode scan started");
         } catch (ReflectiveOperationException | RuntimeException e) {
-            // Some implementations start illumination within decode(), as the SDK example.
             Log.i(TAG, "Barcode scan starts through decode");
+        }
+    }
+
+    private void releaseCameraPreview() {
+        try {
+            java.lang.reflect.Field field = barcodeListener.getClass()
+                .getDeclaredField("embeddedFragmentScanner");
+            field.setAccessible(true);
+            Object embeddedScanner = field.get(barcodeListener);
+            if (embeddedScanner != null) {
+                embeddedScanner.getClass().getMethod("onPause").invoke(embeddedScanner);
+                Log.i(TAG, "Grocy camera preview paused for hardware scan");
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.d(TAG, "No embedded camera preview to pause", e);
         }
     }
 
