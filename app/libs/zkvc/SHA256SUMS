@@ -1,3 +1,8 @@
 b8de50302bfd67a57b8ad8838ef0269df6e742f69fbc42fb69ac76fdafe190d2  app/libs/zkvc/BarcodeAPI_ver20250208_Mtk.aar
 9be6a52740d2f03e151968f917b129359564150dab47ba5eb842a4c0ede206f5  app/libs/zkvc/DeviceAPI_ver20240904.aar
+# Native libraries contained in the above AARs
+# dbb322ff279e1110b97fe22cd0c4aced5bb1427a36579bf9e42402dfd99323ec  BarcodeAPI jni/arm64-v8a/libBarcodeAPI.so
+# a3f9803792744cad2558eb4b1de8be2d4aa156efac13cfa09d3d9889fe43289f  BarcodeAPI jni/armeabi-v7a/libBarcodeAPI.so
+# c33e633cf6faf412aa4b2fae11a54cffce93e8d05699c850a866c9d5776b852a  DeviceAPI jni/arm64-v8a/libDeviceApi.so
+# e55c9ac37279ed055feb7a568cbec3df57508614b4116ce0eb6b4adbace0b54d  DeviceAPI jni/armeabi-v7a/libDeviceApi.so
 33603e909202e5032e3e09e4cc2bf55cf1a7a544d4235e5854dccb3870361b53  app/libs/zkvc/pdasdk_v3.45_20250317.jar
