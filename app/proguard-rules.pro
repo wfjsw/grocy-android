@@ -73,6 +73,10 @@
 # Keep SDK callbacks and reflection-based JNI entry points when shrinking the release.
 -keep class com.pda.scanner.ScanReader { *; }
 -keep class com.pda.scanner.Scanner { *; }
+-keepclassmembers class com.hopeland.pda.scanner.** {
+    public void startScan();
+    public void stopScan();
+}
 -keep class com.port.Adapt { *; }
 -keep class com.port.KerHandler { *; }
 -keep class com.port.KeyManager { *; }
