@@ -301,7 +301,8 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
 
     @Override public boolean keyUpHandle(int key) {
         if (active && mode == Mode.BARCODE && (key == KeyManager.KEY_SCAN
-            || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2)) {
+            || key == KeyManager.KEY_TRIG || key == KeyManager.KEY_R1
+            || key == KeyManager.KEY_R2)) {
             stopBarcodeLight();
             return true;
         }
@@ -340,12 +341,6 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     public void setHfEnabled(boolean enabled) {
-        if (enabled == isHfEnabled()) {
-            // SharedPreferences listeners may fire for equal-value writes on some devices.
-            if (!enabled && mode == Mode.HF) selectMode(Mode.BARCODE);
-            return;
-        }
-        preferences.edit().putBoolean(PREF_HF_ENABLED, enabled).apply();
         if (!enabled) {
             stopUhf();
             if (hf != null) {
@@ -353,8 +348,14 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                     Log.w(TAG, "Unable to close HF", e);
                 }
             }
-            if (mode == Mode.HF) selectMode(Mode.BARCODE);
         }
+        if (enabled == isHfEnabled()) {
+            // SharedPreferences listeners may fire for equal-value writes on some devices.
+            if (!enabled && mode == Mode.HF) selectMode(Mode.BARCODE);
+            return;
+        }
+        preferences.edit().putBoolean(PREF_HF_ENABLED, enabled).apply();
+        if (!enabled && mode == Mode.HF) selectMode(Mode.BARCODE);
     }
 
     public void selectMode(Mode selected) {

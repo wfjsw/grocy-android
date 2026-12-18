@@ -118,6 +118,35 @@ public class ZkvcScannerUtilTest {
     }
 
     @Test
+    public void listenerClosesHfWhenPreferenceAlreadyReadsFalse() throws Exception {
+        SharedPreferences preferences = mock(SharedPreferences.class);
+        HF hf = mock(HF.class);
+        when(preferences.getBoolean(
+            Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED,
+            Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_HF_ENABLED
+        )).thenReturn(false);
+        MainActivity activity = mock(MainActivity.class);
+        activity.hapticUtil = mock(HapticUtil.class);
+        ZkvcScannerUtil scanner = new ZkvcScannerUtil(
+            activity, mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        java.lang.reflect.Field active = ZkvcScannerUtil.class.getDeclaredField("active");
+        active.setAccessible(true);
+        active.setBoolean(scanner, true);
+        java.lang.reflect.Field mode = ZkvcScannerUtil.class.getDeclaredField("mode");
+        mode.setAccessible(true);
+        mode.set(scanner, ZkvcScannerUtil.Mode.HF);
+        java.lang.reflect.Field reader = ZkvcScannerUtil.class.getDeclaredField("hf");
+        reader.setAccessible(true);
+        reader.set(scanner, hf);
+        scanner.setHfEnabled(false);
+        verify(hf).CloseConnect();
+        verify(preferences, never()).edit();
+        assertEquals(ZkvcScannerUtil.Mode.BARCODE, scanner.getMode());
+    }
+
+    @Test
     public void equalHfPreferenceDoesNotRecursivelyRewrite() {
         SharedPreferences preferences = mock(SharedPreferences.class);
         when(preferences.getBoolean(
