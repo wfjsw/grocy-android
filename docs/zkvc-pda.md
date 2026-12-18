@@ -38,17 +38,24 @@ permission is required beyond those already used by the app.
 
 - `ZkvcScannerUtil` opens/closes the scanner with the existing fragment lifecycle.
 - `MainActivity` forwards trigger keys to the current `BaseFragment`; `Adapt` registers
-  the vendor's own key receiver and provides distinct left/right/trigger callbacks.
+  the vendor's own key receiver and provides distinct left/right/trigger callbacks. The
+  HY830 `rfidkey` trigger calls `decode()` just like the scan key; the left key changes
+  mode. Scanner deactivation restores `enableBlockScankey(true)` before closing.
 - A visible mode button and short vibration confirm every mode change. A tap on the button
   opens the same mode selector; RFID and barcode results show the source and value and then
   use the existing per-page barcode callback.
 - UHF/HF are closed when leaving a page and the single-thread executor is shut down on
   fragment destruction; UHF starts with the vendor's `GetEPC(1, 1)` inventory and stops
-  when the trigger is released. The HY830 vendor has no `close()` API; its receiver is
-  explicitly registered with a guard and unregistered on exit. Key-handler removal checks
+  when the trigger is released. The HY830 vendor has no `close()` API; `Adapt.init()` owns
+  its receiver registration, which the app tracks and unregisters on exit without adding
+  a duplicate registration. A failed inventory is stopped and closed. Key-handler removal checks
   ownership so a late fragment stop does not clear the next fragment's handler.
 - One single-thread executor prevents overlapping three-second blocking `decode()` calls.
 - Barcode bytes are decoded as UTF-8, falling back to GBK as in the SDK example.
+- The right/trigger keydown calls `startScan()` when the vendor implementation exposes it,
+  then calls `decode()`; keyup calls `stopScan()`. The SDK's public interface has no
+  `scan_start`/`scan_stop`; those names are concrete implementation methods. The SDK's `decode()` also starts/stops
+  scanning internally. Logs contain scanner class and lifecycle, not barcode contents.
 - The vendor SDK contains `arm64-v8a` and `armeabi-v7a` native libraries; unsupported
   architectures and devices without vendor JNI libraries are handled gracefully.
 - The vendor AAR declares Android 26; the app retains its Android 23 minimum by overriding
