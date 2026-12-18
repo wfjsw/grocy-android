@@ -1,5 +1,6 @@
 ## 3.9.0
 
+- New: ZKVC ZKV830 handheld scanner support using Android Handheld SDK v3.45
 - New: Compatibility for Android 17
 - New: Navigation between mealplan and recipe (thanks @Tomahna!) (#976)
 - New: Honeywell CT50/CT60 Scanner support (thanks @jhbruhn!) (#970)

@@ -54,13 +54,14 @@ import xyz.zedler.patrick.grocy.Constants;
 import xyz.zedler.patrick.grocy.Constants.ARGUMENT;
 import xyz.zedler.patrick.grocy.Constants.FAB;
 import xyz.zedler.patrick.grocy.util.HoneywellScannerUtil;
+import xyz.zedler.patrick.grocy.util.ZkvcScannerUtil;
 import xyz.zedler.patrick.grocy.util.NumUtil;
 import xyz.zedler.patrick.grocy.util.ResUtil;
 import xyz.zedler.patrick.grocy.util.ViewUtil;
 import xyz.zedler.patrick.grocy.viewmodel.InventoryViewModel;
 import xyz.zedler.patrick.grocy.viewmodel.InventoryViewModel.InventoryViewModelFactory;
 
-public class InventoryFragment extends BaseFragment implements BarcodeListener, HoneywellScannerUtil.BarcodeListener {
+public class InventoryFragment extends BaseFragment implements BarcodeListener, HoneywellScannerUtil.BarcodeListener, ZkvcScannerUtil.BarcodeListener {
 
   private final static String TAG = InventoryFragment.class.getSimpleName();
 
@@ -251,12 +252,14 @@ public class InventoryFragment extends BaseFragment implements BarcodeListener, 
     }
     embeddedFragmentScanner.onResume();
     honeywellScannerUtil.activate();
+    getZkvcScannerUtil().activate();
   }
 
   @Override
   public void onPause() {
     embeddedFragmentScanner.onPause();
     honeywellScannerUtil.deactivate();
+    getZkvcScannerUtil().deactivate();
     super.onPause();
   }
 

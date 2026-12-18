@@ -56,13 +56,14 @@ import xyz.zedler.patrick.grocy.Constants;
 import xyz.zedler.patrick.grocy.Constants.ARGUMENT;
 import xyz.zedler.patrick.grocy.Constants.FAB;
 import xyz.zedler.patrick.grocy.util.HoneywellScannerUtil;
+import xyz.zedler.patrick.grocy.util.ZkvcScannerUtil;
 import xyz.zedler.patrick.grocy.util.NumUtil;
 import xyz.zedler.patrick.grocy.util.ResUtil;
 import xyz.zedler.patrick.grocy.util.ViewUtil;
 import xyz.zedler.patrick.grocy.viewmodel.TransferViewModel;
 import xyz.zedler.patrick.grocy.viewmodel.TransferViewModel.TransferViewModelFactory;
 
-public class TransferFragment extends BaseFragment implements BarcodeListener, HoneywellScannerUtil.BarcodeListener {
+public class TransferFragment extends BaseFragment implements BarcodeListener, HoneywellScannerUtil.BarcodeListener, ZkvcScannerUtil.BarcodeListener {
 
   private final static String TAG = TransferFragment.class.getSimpleName();
 
@@ -266,6 +267,7 @@ public class TransferFragment extends BaseFragment implements BarcodeListener, H
   public void onResume() {
     super.onResume();
     honeywellScannerUtil.activate();
+    getZkvcScannerUtil().activate();
     if (backFromChooseProductPage != null && backFromChooseProductPage
         && (viewModel.getFormData().getProductDetailsLive().getValue() != null
         || viewModel.isProductWillBeFilled())) {
@@ -279,6 +281,7 @@ public class TransferFragment extends BaseFragment implements BarcodeListener, H
   public void onPause() {
     embeddedFragmentScanner.onPause();
     honeywellScannerUtil.deactivate();
+    getZkvcScannerUtil().deactivate();
     super.onPause();
   }
 

@@ -1,0 +1,12 @@
+76f798bb241d0afc5e56b6bbd62d55da2e2ad617d6d059e12466237f3e63fb9a  app/src/main/jniLibs/arm64-v8a/libIAL.so
+20bf6e670a3d337ab80d5a8a47d66370f00475e7c343800e3c5eba2349771249  app/src/main/jniLibs/arm64-v8a/libSDL.so
+36ea7b7cb2956723f803ee30275bd4dea3baf62270a23a925bf8bf806c063274  app/src/main/jniLibs/arm64-v8a/libbarcodereader44.so
+f91e7906fbc846d0c4d115440ba0e16587eb3eba6b69ad4e01a01e956d0cbd38  app/src/main/jniLibs/arm64-v8a/libcepri_dev.so
+650b4cf27768dbe375a71aff7891d931a95bc85783751cad2026d227dc0407f6  app/src/main/jniLibs/arm64-v8a/libpda.so
+2f51c7a228c62763daec7756bb606b217b78e243cfe9d851b4cd0d48b9f81711  app/src/main/jniLibs/armeabi-v7a/libIAL.so
+388e09fdfa4b713c8a5b9e98e5e925defa8b882e7f61c964b19da799256b6cf7  app/src/main/jniLibs/armeabi-v7a/libSDL.so
+66e236a53e09a4a7185ce8771c591413b68392cad6455866bd2084c30d6cc9c0  app/src/main/jniLibs/armeabi-v7a/libbarcodereader.so
+0451db9dfb01d05ee1c209f1796f22b7da7e2430eb7432ed8b352df3896a5b5f  app/src/main/jniLibs/armeabi-v7a/libbarcodereader43.so
+118ad2f422b7637d34318a9f3510c29e1dcce6dc6c4bcfeae1c12445e567d6b1  app/src/main/jniLibs/armeabi-v7a/libbarcodereader44.so
+9c72cdf4ae27572abb2a1de07dc1f7fa5a61f93b7da5e1b4c948a443317c3930  app/src/main/jniLibs/armeabi-v7a/libcepri_dev.so
+a6c2c8d0e0dc2d59d4caeb7406fe42abfeb5593c88afe763c7855a5db732c0a9  app/src/main/jniLibs/armeabi-v7a/libpda.so

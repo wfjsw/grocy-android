@@ -32,7 +32,7 @@
 -keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
 
 -keep,allowobfuscation interface com.google.gson.annotations.SerializedName
--keepattributes InnerClasses,Signature,SourceFile,LineNumberTable
+-keepattributes InnerClasses,EnclosingMethod,Signature,SourceFile,LineNumberTable
 
 # For enumeration classes, see http://proguard.sourceforge.net/manual/examples.html#enumerations
 -keepclassmembers enum * {
@@ -61,3 +61,6 @@
 # Only has effected these pre-KitKat two compatibility classes
 -dontwarn com.android.org.conscrypt.SSLParametersImpl
 -dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl
+
+# Calendar view uses an optional Compose annotation without a runtime dependency.
+-dontwarn androidx.compose.runtime.Immutable

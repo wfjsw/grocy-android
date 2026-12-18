@@ -57,10 +57,12 @@ import xyz.zedler.patrick.grocy.model.TaskCategory;
 import xyz.zedler.patrick.grocy.model.User;
 import xyz.zedler.patrick.grocy.util.NavUtil;
 import xyz.zedler.patrick.grocy.util.ViewUtil;
+import xyz.zedler.patrick.grocy.util.ZkvcScannerUtil;
 
 public class BaseFragment extends Fragment {
 
   private MainActivity activity;
+  private ZkvcScannerUtil zkvcScannerUtil;
   private ViewUtil viewUtil;
 
   @Override
@@ -78,6 +80,10 @@ public class BaseFragment extends Fragment {
 
   @Override
   public void onDestroy() {
+    if (zkvcScannerUtil != null) {
+      zkvcScannerUtil.destroy();
+      zkvcScannerUtil = null;
+    }
     super.onDestroy();
     viewUtil.cleanUp();
   }
@@ -126,7 +132,19 @@ public class BaseFragment extends Fragment {
   }
 
   public boolean onKeyDown(int keyCode, KeyEvent event) {
+    if (this instanceof ZkvcScannerUtil.BarcodeListener) {
+      return getZkvcScannerUtil().onKeyDown(keyCode, event);
+    }
     return false;
+  }
+
+  protected ZkvcScannerUtil getZkvcScannerUtil() {
+    if (zkvcScannerUtil == null) {
+      zkvcScannerUtil = new ZkvcScannerUtil(
+          requireActivity(), (ZkvcScannerUtil.BarcodeListener) this
+      );
+    }
+    return zkvcScannerUtil;
   }
 
   public boolean onKeyUp(int keyCode, KeyEvent event) {

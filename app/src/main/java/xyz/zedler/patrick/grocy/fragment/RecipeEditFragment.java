@@ -61,13 +61,14 @@ import xyz.zedler.patrick.grocy.model.SnackbarMessage;
 import xyz.zedler.patrick.grocy.scanner.EmbeddedFragmentScanner;
 import xyz.zedler.patrick.grocy.scanner.EmbeddedFragmentScannerBundle;
 import xyz.zedler.patrick.grocy.util.HoneywellScannerUtil;
+import xyz.zedler.patrick.grocy.util.ZkvcScannerUtil;
 import xyz.zedler.patrick.grocy.util.PictureUtil;
 import xyz.zedler.patrick.grocy.util.ViewUtil;
 import xyz.zedler.patrick.grocy.viewmodel.RecipeEditViewModel;
 import xyz.zedler.patrick.grocy.viewmodel.RecipeEditViewModel.RecipeEditViewModelFactory;
 import xyz.zedler.patrick.grocy.web.RequestHeaders;
 
-public class RecipeEditFragment extends BaseFragment implements EmbeddedFragmentScanner.BarcodeListener, HoneywellScannerUtil.BarcodeListener {
+public class RecipeEditFragment extends BaseFragment implements EmbeddedFragmentScanner.BarcodeListener, HoneywellScannerUtil.BarcodeListener, ZkvcScannerUtil.BarcodeListener {
 
   private final static String TAG = RecipeEditFragment.class.getSimpleName();
 
@@ -390,12 +391,14 @@ public class RecipeEditFragment extends BaseFragment implements EmbeddedFragment
     super.onResume();
     embeddedFragmentScanner.onResume();
     honeywellScannerUtil.activate();
+    getZkvcScannerUtil().activate();
   }
 
   @Override
   public void onPause() {
     embeddedFragmentScanner.onPause();
     honeywellScannerUtil.deactivate();
+    getZkvcScannerUtil().deactivate();
     super.onPause();
   }
 

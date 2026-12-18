@@ -91,6 +91,8 @@ android {
 }
 
 dependencies {
+    // ZKVC/Hopeland handheld SDK v3.45; see docs/zkvc-pda.md for provenance.
+    implementation fileTree(dir: 'libs/zkvc', include: ['*.jar', '*.aar'])
     implementation(libs.appcompat)
     implementation(libs.fragment)
     implementation(libs.preference)
@@ -130,4 +132,6 @@ dependencies {
     // https://github.com/journeyapps/zxing-android-embedded#option-2-desugaring-advanced
     // prevents bug https://github.com/patzly/grocy-android/issues/425
     coreLibraryDesugaring(libs.desugar)
+
+    testImplementation 'junit:junit:4.13.2'
 }
