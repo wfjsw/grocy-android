@@ -27,6 +27,8 @@ import com.port.Adapt;
 import com.port.KerHandler;
 import com.port.KeyManager;
 
+import xyz.zedler.patrick.grocy.Constants;
+
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
@@ -50,7 +52,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     public interface ModeListener { void onModeChanged(Mode mode, boolean available); }
 
     private static final String TAG = ZkvcScannerUtil.class.getSimpleName();
-    private static final String PREF_HF_ENABLED = "zkvc_hf_enabled";
+    private static final String PREF_HF_ENABLED = Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED;
     private static final Charset GBK = Charset.forName("GBK");
     private final MainActivity activity;
     private final Context vendorContext;
@@ -70,6 +72,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private boolean unavailable;
     private boolean uhfReading;
     private String lastRfidValue;
+    private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener;
     private long lastRfidTime;
 
     public ZkvcScannerUtil(
@@ -78,8 +81,31 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         this.activity = activity;
         this.vendorContext = new VendorContext(activity.getApplicationContext());
         this.preferences = PreferenceManager.getDefaultSharedPreferences(activity);
+        this.preferenceListener = (prefs, key) -> {
+            if (PREF_HF_ENABLED.equals(key)) {
+                activity.runOnUiThread(() -> setHfEnabled(isHfEnabled()));
+            }
+        };
+        this.preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
         this.barcodeListener = barcodeListener;
         this.modeListener = modeListener;
+    }
+
+    ZkvcScannerUtil(
+        MainActivity activity, BarcodeListener barcodeListener, ModeListener modeListener,
+        SharedPreferences preferences
+    ) {
+        this.activity = activity;
+        this.vendorContext = new VendorContext(activity.getApplicationContext());
+        this.preferences = preferences;
+        this.preferenceListener = (prefs, key) -> {
+            if (PREF_HF_ENABLED.equals(key)) {
+                activity.runOnUiThread(() -> setHfEnabled(isHfEnabled()));
+            }
+        };
+        this.barcodeListener = barcodeListener;
+        this.modeListener = modeListener;
+        this.preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
     }
 
     public void activate() {
@@ -124,6 +150,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     public void destroy() {
+        preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener);
         deactivate();
         decodeExecutor.shutdown();
     }
@@ -213,12 +240,22 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     public boolean isHfEnabled() {
-        return preferences.getBoolean(PREF_HF_ENABLED, true);
+        return preferences.getBoolean(
+            PREF_HF_ENABLED, Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_HF_ENABLED
+        );
     }
 
     public void setHfEnabled(boolean enabled) {
         preferences.edit().putBoolean(PREF_HF_ENABLED, enabled).apply();
-        if (!enabled && mode == Mode.HF) selectMode(Mode.BARCODE);
+        if (!enabled) {
+            stopUhf();
+            if (hf != null) {
+                try { hf.CloseConnect(); } catch (RuntimeException | LinkageError e) {
+                    Log.w(TAG, "Unable to close HF", e);
+                }
+            }
+            if (mode == Mode.HF) selectMode(Mode.BARCODE);
+        }
     }
 
     public void selectMode(Mode selected) {

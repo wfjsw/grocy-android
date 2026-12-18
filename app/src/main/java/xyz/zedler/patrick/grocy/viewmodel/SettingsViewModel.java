@@ -399,6 +399,17 @@ public class SettingsViewModel extends BaseViewModel {
     getExternalScannerEnabledLive.setValue(enabled);
   }
 
+  public boolean getZkvcHfEnabled() {
+    return sharedPrefs.getBoolean(
+        Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED,
+        Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_HF_ENABLED
+    );
+  }
+
+  public void setZkvcHfEnabled(boolean enabled) {
+    sharedPrefs.edit().putBoolean(Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED, enabled).apply();
+  }
+
   public void loadShoppingLists() {
     int autoShoppingListId = sharedPrefs.getInt(
         SHOPPING_LIST.AUTO_ADD_LIST_ID, SETTINGS_DEFAULT.SHOPPING_LIST.AUTO_ADD_LIST_ID

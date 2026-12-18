@@ -24,6 +24,9 @@ plugins {
 }
 
 android {
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
     namespace = 'xyz.zedler.patrick.grocy'
     compileSdk = 37
 
@@ -134,4 +137,5 @@ dependencies {
     coreLibraryDesugaring(libs.desugar)
 
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:5.20.0'
 }

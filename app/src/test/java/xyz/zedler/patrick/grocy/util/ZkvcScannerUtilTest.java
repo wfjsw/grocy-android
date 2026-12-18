@@ -1,6 +1,18 @@
 package xyz.zedler.patrick.grocy.util;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import android.content.SharedPreferences;
+
+import com.pda.rfid.hf.HF;
+
+import xyz.zedler.patrick.grocy.Constants;
+import xyz.zedler.patrick.grocy.activity.MainActivity;
+import xyz.zedler.patrick.grocy.util.HapticUtil;
 
 import com.port.KeyManager;
 
@@ -45,6 +57,49 @@ public class ZkvcScannerUtilTest {
         assertEquals(ZkvcScannerUtil.Mode.BARCODE, ZkvcScannerUtil.Mode.values()[0]);
         assertEquals(ZkvcScannerUtil.Mode.UHF, ZkvcScannerUtil.Mode.values()[1]);
         assertEquals(ZkvcScannerUtil.Mode.HF, ZkvcScannerUtil.Mode.values()[2]);
+    }
+
+    @Test
+    public void hfIsDisabledByDefault() {
+        SharedPreferences preferences = mock(SharedPreferences.class);
+        when(preferences.getBoolean(
+            Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED,
+            Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_HF_ENABLED
+        )).thenReturn(Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_HF_ENABLED);
+        ZkvcScannerUtil scanner = new ZkvcScannerUtil(
+            mock(MainActivity.class), mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        assertFalse(scanner.isHfEnabled());
+    }
+
+    @Test
+    public void disablingHfClosesReaderAndReturnsToBarcode() throws Exception {
+        SharedPreferences preferences = mock(SharedPreferences.class);
+        SharedPreferences.Editor editor = mock(SharedPreferences.Editor.class);
+        when(preferences.edit()).thenReturn(editor);
+        when(editor.putBoolean(Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED, false)).thenReturn(editor);
+        HF hf = mock(HF.class);
+        MainActivity activity = mock(MainActivity.class);
+        activity.hapticUtil = mock(HapticUtil.class);
+        ZkvcScannerUtil scanner = new ZkvcScannerUtil(
+            activity, mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        java.lang.reflect.Field active = ZkvcScannerUtil.class.getDeclaredField("active");
+        active.setAccessible(true);
+        active.setBoolean(scanner, true);
+        java.lang.reflect.Field mode = ZkvcScannerUtil.class.getDeclaredField("mode");
+        mode.setAccessible(true);
+        mode.set(scanner, ZkvcScannerUtil.Mode.HF);
+        java.lang.reflect.Field reader = ZkvcScannerUtil.class.getDeclaredField("hf");
+        reader.setAccessible(true);
+        reader.set(scanner, hf);
+        scanner.setHfEnabled(false);
+        verify(hf).CloseConnect();
+        verify(editor).putBoolean(Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED, false);
+        verify(editor).apply();
+        assertEquals(ZkvcScannerUtil.Mode.BARCODE, scanner.getMode());
     }
 
     @Test

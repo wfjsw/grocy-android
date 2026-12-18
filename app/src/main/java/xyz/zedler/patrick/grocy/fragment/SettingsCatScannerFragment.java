@@ -99,6 +99,7 @@ public class SettingsCatScannerFragment extends BaseFragment {
       binding.switchFrontCam.jumpDrawablesToCurrentState();
       binding.switchScannerFormat.jumpDrawablesToCurrentState();
       binding.switchExternalScanner.jumpDrawablesToCurrentState();
+      binding.switchZkvcHf.jumpDrawablesToCurrentState();
     });
 
     activity.getScrollBehavior().setNestedOverScrollFixEnabled(false);

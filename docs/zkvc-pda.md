@@ -4,8 +4,11 @@ This fork adds physical barcode, UHF RFID and HF RFID (ISO14443A) scanning to Gr
 existing product-barcode screens for ZKVC ZKV830 (and the SDK's HY820/HY830 family).
 Camera, Honeywell, and generic keyboard-wedge scanners remain available. The visible
 scanner-mode selector cycles **Barcode → UHF RFID → HF RFID**; an optional **Enable HF
-RFID** setting in that selector can disable HF for devices without an HF reader, so the
-left button then cycles only Barcode/UHF. The setting is persisted. The left button switches
+RFID** setting in **Settings → Scanner → ZKV830 HF RFID** (also available in the selector)
+can disable HF for devices without an HF reader, so the left button then cycles only
+Barcode/UHF. HF is disabled by default because it is optional on the ZKV830. The setting is
+persisted; disabling it closes the HF reader and returns an active HF session to Barcode.
+The left button switches
 mode and the right button or trigger scans. UHF is continuous until the right/trigger is
 released or pressed again. If the vendor scanner cannot be opened, the app continues
 without the hardware scanner.
