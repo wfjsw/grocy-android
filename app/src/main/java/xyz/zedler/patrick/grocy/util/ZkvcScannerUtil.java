@@ -67,6 +67,8 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private UHF uhf;
     private HF hf;
     private KeyManager keyManager;
+    private Object keyReceiver;
+    private boolean receiverRegistered;
     private Mode mode = Mode.BARCODE;
     private boolean active;
     private boolean unavailable;
@@ -114,6 +116,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         try {
             Adapt.init(vendorContext);
             keyManager = Adapt.getKeymanagerInstance();
+            registerVendorReceiver(keyManager);
             if (keyManager != null) keyManager.setKeyHandler(this);
             scanner = ScanReader.getScannerInstance();
             if (scanner == null || !scanner.open(vendorContext)) {
@@ -127,9 +130,8 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
             showMode();
         } catch (RuntimeException | LinkageError e) {
             active = false;
-            if (keyManager != null) {
-                try { keyManager.setKeyHandler(null); } catch (RuntimeException | LinkageError ignored) {}
-            }
+            clearKeyHandler();
+            unregisterVendorReceiver();
             Log.i(TAG, "ZKVC scanner is not available on this device", e);
             unavailable = true;
             closeScanner();
@@ -139,14 +141,69 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     public void deactivate() {
         active = false;
         uhfReading = false;
-        try {
-            if (keyManager != null) keyManager.setKeyHandler(null);
-        } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to release key handler", e); }
+        clearKeyHandler();
+        unregisterVendorReceiver();
         closeRfid();
         try {
             if (scanner != null) scanner.cancel();
         } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to cancel ZKVC scan", e); }
         closeScanner();
+    }
+
+    private void clearKeyHandler() {
+        try {
+            if (keyManager != null && getKeyHandler(keyManager) == this) {
+                keyManager.setKeyHandler(null);
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.w(TAG, "Unable to release key handler", e);
+        }
+    }
+
+    static KerHandler getKeyHandler(KeyManager manager) throws ReflectiveOperationException {
+        java.lang.reflect.Field handler = KeyManager.class.getDeclaredField("handler");
+        handler.setAccessible(true);
+        return (KerHandler) handler.get(manager);
+    }
+
+    private void registerVendorReceiver(KeyManager manager) {
+        if (manager == null || !manager.getClass().getName().equals(
+            "com.hopeland.port.hyh830.HYH830KeyManager"
+        )) return;
+        try {
+            java.lang.reflect.Field receiverField = manager.getClass().getDeclaredField("mReceiver");
+            receiverField.setAccessible(true);
+            Object receiver = receiverField.get(manager);
+            if (receiver != null && !receiverRegistered) {
+                vendorContext.registerReceiver((BroadcastReceiver) receiver, vendorKeyFilter());
+                keyReceiver = receiver;
+                receiverRegistered = true;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "Unable to register HY830 key receiver", e);
+        }
+    }
+
+    private static IntentFilter vendorKeyFilter() {
+        IntentFilter filter = new IntentFilter();
+        for (String action : new String[]{"com.eastaeon.rfidkey", "com.eastaeon.scankey",
+            "com.eastaeon.floatingbutton", "com.barcode.android"}) {
+            filter.addAction(action + ".KEY_DOWN");
+            filter.addAction(action + ".KEY_UP");
+        }
+        return filter;
+    }
+
+    private void unregisterVendorReceiver() {
+        if (receiverRegistered) {
+            try {
+                vendorContext.unregisterReceiver((BroadcastReceiver) keyReceiver);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Unable to unregister HY830 key receiver", e);
+            }
+        }
+        receiverRegistered = false;
+        keyReceiver = null;
     }
 
     public void destroy() {
@@ -281,6 +338,9 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                     if (uhfReading) { stopUhf(); return; }
                     if (uhf == null) uhf = UHFReader.getUHFInstance();
                     if (uhf.OpenConnect(this)) {
+                        // Vendor 6C example: antenna 1, ping-pong inventory; OutPutEPC reports tags.
+                        int result = UHFReader._Tag6C.GetEPC(1, 1);
+                        if (result != 0) notifyStatus(R.string.zkvc_rfid_error);
                         uhfReading = true;
                         notifyStatus(R.string.zkvc_scanning_uhf);
                     } else notifyStatus(R.string.zkvc_uhf_unavailable);

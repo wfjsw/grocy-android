@@ -43,7 +43,10 @@ permission is required beyond those already used by the app.
   opens the same mode selector; RFID and barcode results show the source and value and then
   use the existing per-page barcode callback.
 - UHF/HF are closed when leaving a page and the single-thread executor is shut down on
-  fragment destruction; UHF stops when the trigger is released.
+  fragment destruction; UHF starts with the vendor's `GetEPC(1, 1)` inventory and stops
+  when the trigger is released. The HY830 vendor has no `close()` API; its receiver is
+  explicitly registered with a guard and unregistered on exit. Key-handler removal checks
+  ownership so a late fragment stop does not clear the next fragment's handler.
 - One single-thread executor prevents overlapping three-second blocking `decode()` calls.
 - Barcode bytes are decoded as UTF-8, falling back to GBK as in the SDK example.
 - The vendor SDK contains `arm64-v8a` and `armeabi-v7a` native libraries; unsupported

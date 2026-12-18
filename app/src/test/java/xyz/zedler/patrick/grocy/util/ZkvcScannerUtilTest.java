@@ -4,11 +4,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import android.content.SharedPreferences;
 
 import com.pda.rfid.hf.HF;
+import com.pda.rfid.uhf.Tag6C;
+import com.pda.rfid.uhf.UHF;
+import com.pda.rfid.uhf.UHFReader;
+import com.port.KerHandler;
 
 import xyz.zedler.patrick.grocy.Constants;
 import xyz.zedler.patrick.grocy.activity.MainActivity;
@@ -100,6 +105,70 @@ public class ZkvcScannerUtilTest {
         verify(editor).putBoolean(Constants.SETTINGS.SCANNER.ZKVC_HF_ENABLED, false);
         verify(editor).apply();
         assertEquals(ZkvcScannerUtil.Mode.BARCODE, scanner.getMode());
+    }
+
+    @Test
+    public void oldFragmentDoesNotClearNextFragmentHandler() throws Exception {
+        SharedPreferences preferences = mock(SharedPreferences.class);
+        KeyManager manager = mock(KeyManager.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.lang.reflect.Field handler = KeyManager.class.getDeclaredField("handler");
+            handler.setAccessible(true);
+            handler.set(manager, invocation.getArgument(0));
+            return true;
+        }).when(manager).setKeyHandler(org.mockito.ArgumentMatchers.any());
+        ZkvcScannerUtil oldScanner = new ZkvcScannerUtil(
+            mock(MainActivity.class), mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        ZkvcScannerUtil newScanner = new ZkvcScannerUtil(
+            mock(MainActivity.class), mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        java.lang.reflect.Field keyManager = ZkvcScannerUtil.class.getDeclaredField("keyManager");
+        keyManager.setAccessible(true);
+        keyManager.set(oldScanner, manager);
+        manager.setKeyHandler(newScanner);
+        assertEquals(newScanner, ZkvcScannerUtil.getKeyHandler(manager));
+        oldScanner.deactivate();
+        verify(manager, never()).setKeyHandler(null);
+        manager.setKeyHandler(oldScanner);
+        oldScanner.deactivate();
+        verify(manager).setKeyHandler(null);
+    }
+
+    @Test
+    public void uhfStartsInventoryAfterOpenConnect() throws Exception {
+        SharedPreferences preferences = mock(SharedPreferences.class);
+        UHF uhf = mock(UHF.class);
+        Tag6C tag6c = mock(Tag6C.class);
+        UHFReader._Tag6C = tag6c;
+        when(uhf.OpenConnect(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(tag6c.GetEPC(1, 1)).thenReturn(0);
+        MainActivity activity = mock(MainActivity.class);
+        activity.hapticUtil = mock(HapticUtil.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(activity).runOnUiThread(org.mockito.ArgumentMatchers.any());
+        ZkvcScannerUtil scanner = new ZkvcScannerUtil(
+            activity, mock(ZkvcScannerUtil.BarcodeListener.class),
+            mock(ZkvcScannerUtil.ModeListener.class), preferences
+        );
+        java.lang.reflect.Field active = ZkvcScannerUtil.class.getDeclaredField("active");
+        active.setAccessible(true);
+        active.setBoolean(scanner, true);
+        java.lang.reflect.Field mode = ZkvcScannerUtil.class.getDeclaredField("mode");
+        mode.setAccessible(true);
+        mode.set(scanner, ZkvcScannerUtil.Mode.UHF);
+        java.lang.reflect.Field reader = ZkvcScannerUtil.class.getDeclaredField("uhf");
+        reader.setAccessible(true);
+        reader.set(scanner, uhf);
+        scanner.keyDownHandle(KeyManager.KEY_SCAN);
+        verify(activity, org.mockito.Mockito.timeout(1000).atLeastOnce())
+            .runOnUiThread(org.mockito.ArgumentMatchers.any());
+        verify(tag6c, org.mockito.Mockito.timeout(1000)).GetEPC(1, 1);
+        verify(uhf).OpenConnect(scanner);
     }
 
     @Test

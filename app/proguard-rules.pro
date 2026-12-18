@@ -76,11 +76,16 @@
 -keep class com.port.Adapt { *; }
 -keep class com.port.KerHandler { *; }
 -keep class com.port.KeyManager { *; }
+-keepclassmembers class com.port.KeyManager { private com.port.KerHandler handler; }
 -keep class com.pda.rfid.IAsynchronousMessage { *; }
 -keep class com.pda.rfid.EPCModel { *; }
 -keep class com.pda.rfid.hf.HFReader { *; }
 -keep class com.pda.rfid.uhf.UHFReader { *; }
 -keep class com.pda.rfid.uhf.UHF { *; }
+-keep class com.pda.rfid.uhf.UHFConifg { *; }
+-keep class com.pda.rfid.uhf.Tag6C { *; }
+-keep class com.zebra.adc.decoder1.** { *; }
+-keep class com.hopeland.port.hyh830.HYH830KeyManager { *; }
 -keep class com.pda.rfid.hf.HF { *; }
 -keep class xyz.zedler.patrick.grocy.util.ZkvcScannerUtil { *; }
 -keepclasseswithmembernames class * { native <methods>; }
