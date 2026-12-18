@@ -64,3 +64,23 @@
 
 # Calendar view uses an optional Compose annotation without a runtime dependency.
 -dontwarn androidx.compose.runtime.Immutable
+
+# Optional vendor device backends, selected by the SDK on their corresponding models.
+-dontwarn com.barcode.barcode.BarcodeUtility
+-dontwarn com.barcode.barcode.BarcodeUtility$ModuleType
+-dontwarn com.panling.deviceapi.DeviceAPI
+
+# Keep SDK callbacks and reflection-based JNI entry points when shrinking the release.
+-keep class com.pda.scanner.ScanReader { *; }
+-keep class com.pda.scanner.Scanner { *; }
+-keep class com.port.Adapt { *; }
+-keep class com.port.KerHandler { *; }
+-keep class com.port.KeyManager { *; }
+-keep class com.pda.rfid.IAsynchronousMessage { *; }
+-keep class com.pda.rfid.EPCModel { *; }
+-keep class com.pda.rfid.hf.HFReader { *; }
+-keep class com.pda.rfid.uhf.UHFReader { *; }
+-keep class com.pda.rfid.uhf.UHF { *; }
+-keep class com.pda.rfid.hf.HF { *; }
+-keep class xyz.zedler.patrick.grocy.util.ZkvcScannerUtil { *; }
+-keepclasseswithmembernames class * { native <methods>; }

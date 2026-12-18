@@ -2,6 +2,8 @@ package xyz.zedler.patrick.grocy.util;
 
 import static org.junit.Assert.assertEquals;
 
+import com.port.KeyManager;
+
 import android.view.KeyEvent;
 
 import java.nio.charset.Charset;
@@ -27,6 +29,22 @@ public class ZkvcScannerUtilTest {
     public void decodeBarcodeFallsBackToGbk() throws Exception {
         byte[] value = "测试-123".getBytes(Charset.forName("GBK"));
         assertEquals("测试-123", ZkvcScannerUtil.decodeBarcode(value));
+    }
+
+    @Test
+    public void exposesDocumentedVendorPhysicalKeyConstants() {
+        assertEquals(12, KeyManager.KEY_TRIG);
+        assertEquals(11, KeyManager.KEY_SCAN);
+        assertEquals(21, KeyManager.KEY_L1);
+        assertEquals(31, KeyManager.KEY_R1);
+    }
+
+    @Test
+    public void exposesThreeDistinctModes() {
+        assertEquals(3, ZkvcScannerUtil.Mode.values().length);
+        assertEquals(ZkvcScannerUtil.Mode.BARCODE, ZkvcScannerUtil.Mode.values()[0]);
+        assertEquals(ZkvcScannerUtil.Mode.UHF, ZkvcScannerUtil.Mode.values()[1]);
+        assertEquals(ZkvcScannerUtil.Mode.HF, ZkvcScannerUtil.Mode.values()[2]);
     }
 
     @Test

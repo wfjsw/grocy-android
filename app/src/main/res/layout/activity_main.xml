@@ -71,6 +71,16 @@
     app:elevation="1dp"
     tools:targetApi="o" />
 
+  <com.google.android.material.button.MaterialButton
+    android:id="@+id/zkvc_mode"
+    style="@style/Widget.Material3.Button.TextButton"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|center"
+    android:layout_marginBottom="96dp"
+    android:visibility="gone"
+    tools:text="Scanner: Barcode" />
+
   <View
     android:id="@+id/anchor"
     android:layout_width="24dp"

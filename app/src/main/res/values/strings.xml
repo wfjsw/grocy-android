@@ -71,6 +71,15 @@
   <string name="action_send">Send</string>
   <string name="action_close">Close</string>
   <string name="action_scan">Scan</string>
+  <string name="zkvc_mode_barcode">Scanner: Barcode</string>
+  <string name="zkvc_mode_uhf">Scanner: UHF RFID</string>
+  <string name="zkvc_mode_hf">Scanner: HF RFID</string>
+  <string name="zkvc_mode_title">ZKV830 scan mode</string>
+  <string name="zkvc_scan_received">%1$s: %2$s</string>
+  <string name="zkvc_scanning_uhf">UHF RFID scanning; press right/trigger again to stop</string>
+  <string name="zkvc_uhf_unavailable">UHF RFID is unavailable</string>
+  <string name="zkvc_hf_unavailable">HF RFID is unavailable</string>
+  <string name="zkvc_rfid_error">RFID scan failed</string>
   <string name="action_cancel">Cancel</string>
   <string name="action_add">Add</string>
   <string name="action_clear">Clear</string>

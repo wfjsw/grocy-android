@@ -4,8 +4,19 @@ import android.app.Activity;
 import android.util.Log;
 import android.view.KeyEvent;
 
+import androidx.annotation.StringRes;
+
+import com.pda.rfid.EPCModel;
+import com.pda.rfid.IAsynchronousMessage;
+import com.pda.rfid.hf.HF;
+import com.pda.rfid.hf.HFReader;
+import com.pda.rfid.uhf.UHF;
+import com.pda.rfid.uhf.UHFReader;
 import com.pda.scanner.ScanReader;
 import com.pda.scanner.Scanner;
+import com.port.Adapt;
+import com.port.KerHandler;
+import com.port.KeyManager;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -13,41 +24,71 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Barcode support for ZKVC/Hopeland handhelds using the vendor's v3.45 SDK. */
-public class ZkvcScannerUtil {
+import xyz.zedler.patrick.grocy.R;
+import xyz.zedler.patrick.grocy.activity.MainActivity;
+
+/** ZKV830/Hopeland barcode, UHF RFID and HF RFID support using SDK v3.45. */
+public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
+    public enum Mode {
+        BARCODE(R.string.zkvc_mode_barcode),
+        UHF(R.string.zkvc_mode_uhf),
+        HF(R.string.zkvc_mode_hf);
+
+        @StringRes public final int label;
+        Mode(@StringRes int label) { this.label = label; }
+    }
+
+    public interface ModeListener { void onModeChanged(Mode mode, boolean available); }
+
     private static final String TAG = ZkvcScannerUtil.class.getSimpleName();
     private static final Charset GBK = Charset.forName("GBK");
-
-    private final Activity activity;
+    private final MainActivity activity;
     private final BarcodeListener barcodeListener;
+    private final ModeListener modeListener;
     private final ExecutorService decodeExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean decodeInProgress = new AtomicBoolean(false);
+    private final Object modeLock = new Object();
 
     private Scanner scanner;
+    private UHF uhf;
+    private HF hf;
+    private KeyManager keyManager;
+    private Mode mode = Mode.BARCODE;
     private boolean active;
     private boolean unavailable;
+    private boolean uhfReading;
+    private String lastRfidValue;
+    private long lastRfidTime;
 
-    public ZkvcScannerUtil(Activity activity, BarcodeListener barcodeListener) {
+    public ZkvcScannerUtil(
+        MainActivity activity, BarcodeListener barcodeListener, ModeListener modeListener
+    ) {
         this.activity = activity;
         this.barcodeListener = barcodeListener;
+        this.modeListener = modeListener;
     }
 
     public void activate() {
-        if (active || unavailable) {
-            return;
-        }
+        if (active || unavailable) return;
         try {
-            if (scanner == null) {
-                scanner = ScanReader.getScannerInstance();
-            }
+            Adapt.init(activity.getApplicationContext());
+            keyManager = Adapt.getKeymanagerInstance();
+            if (keyManager != null) keyManager.setKeyHandler(this);
+            scanner = ScanReader.getScannerInstance();
             if (scanner == null || !scanner.open(activity.getApplicationContext())) {
                 closeScanner();
-                return;
+                // RFID-capable models need not have a barcode head.
+                active = true;
+            } else {
+                scanner.enableBlockScankey(false);
+                active = true;
             }
-            scanner.enableBlockScankey(false);
-            active = true;
+            showMode();
         } catch (RuntimeException | LinkageError e) {
-            // Devices without the vendor platform (including x86 emulators) have no native SDK.
+            active = false;
+            if (keyManager != null) {
+                try { keyManager.setKeyHandler(null); } catch (RuntimeException | LinkageError ignored) {}
+            }
             Log.i(TAG, "ZKVC scanner is not available on this device", e);
             unavailable = true;
             closeScanner();
@@ -56,13 +97,14 @@ public class ZkvcScannerUtil {
 
     public void deactivate() {
         active = false;
+        uhfReading = false;
         try {
-            if (scanner != null) {
-                scanner.cancel();
-            }
-        } catch (RuntimeException | LinkageError e) {
-            Log.w(TAG, "Unable to cancel ZKVC scan", e);
-        }
+            if (keyManager != null) keyManager.setKeyHandler(null);
+        } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to release key handler", e); }
+        closeRfid();
+        try {
+            if (scanner != null) scanner.cancel();
+        } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to cancel ZKVC scan", e); }
         closeScanner();
     }
 
@@ -72,63 +114,171 @@ public class ZkvcScannerUtil {
     }
 
     private void closeScanner() {
-        try {
-            if (scanner != null) {
-                scanner.close();
-            }
-        } catch (RuntimeException | LinkageError e) {
-            Log.w(TAG, "Unable to close ZKVC scanner", e);
+        try { if (scanner != null) scanner.close(); }
+        catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to close scanner", e); }
+    }
+
+    private void closeRfid() {
+        if (uhf != null) {
+            try { uhf.Stop(); uhf.CloseConnect(); }
+            catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to close UHF", e); }
+        }
+        if (hf != null) {
+            try { hf.CloseConnect(); }
+            catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to close HF", e); }
         }
     }
 
     public static boolean isTriggerKey(int keyCode) {
-        // Key codes documented by the SDK: F9 on HY820, Break on HY830/ZKV830.
         return keyCode == KeyEvent.KEYCODE_F9 || keyCode == KeyEvent.KEYCODE_BREAK;
     }
 
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (!active || !isTriggerKey(keyCode)) {
-            return false;
-        }
-        if (event.getRepeatCount() > 0 || !decodeInProgress.compareAndSet(false, true)) {
-            return true;
-        }
+        if (!active || !isTriggerKey(keyCode)) return false;
+        if (event.getRepeatCount() > 0) return true;
+        if (mode == Mode.BARCODE) return scanBarcode();
+        scanRfid();
+        return true;
+    }
+
+    private boolean scanBarcode() {
+        if (!decodeInProgress.compareAndSet(false, true)) return true;
         decodeExecutor.execute(() -> {
             try {
-                if (!active) {
-                    return;
-                }
-                Scanner activeScanner = scanner;
-                byte[] data = activeScanner.decode();
-                String barcode = decodeBarcode(data);
-                if (!barcode.isEmpty()) {
-                    activity.runOnUiThread(() -> {
-                        if (active) {
-                            barcodeListener.onBarcodeRecognized(barcode, data);
-                        }
-                    });
-                }
+                if (!active || mode != Mode.BARCODE || scanner == null) return;
+                byte[] data = scanner.decode();
+                dispatch(decodeBarcode(data), false);
             } catch (RuntimeException | LinkageError e) {
                 Log.e(TAG, "ZKVC barcode scan failed", e);
-            } finally {
-                decodeInProgress.set(false);
-            }
+            } finally { decodeInProgress.set(false); }
         });
         return true;
     }
 
+    @Override public boolean keyDownHandle(int key) {
+        if (!active) return false;
+        if (key == KeyManager.KEY_TRIG || key == KeyManager.KEY_L1 || key == KeyManager.KEY_L2) {
+            activity.runOnUiThread(this::nextMode);
+            return true;
+        }
+        if (key == KeyManager.KEY_SCAN || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2) {
+            activity.runOnUiThread(() -> {
+                if (mode == Mode.BARCODE) scanBarcode(); else scanRfid();
+            });
+            return true;
+        }
+        return false;
+    }
+
+    @Override public boolean keyUpHandle(int key) {
+        if (active && uhfReading && (key == KeyManager.KEY_SCAN
+            || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2)) {
+            stopUhf();
+            return true;
+        }
+        return active && (key == KeyManager.KEY_TRIG || key == KeyManager.KEY_L1
+            || key == KeyManager.KEY_L2 || key == KeyManager.KEY_SCAN
+            || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2);
+    }
+
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (active && uhfReading && isTriggerKey(keyCode)) { stopUhf(); return true; }
+        return active && isTriggerKey(keyCode);
+    }
+
+    private void nextMode() {
+        if (!active) return;
+        stopUhf();
+        synchronized (modeLock) {
+            Mode[] modes = Mode.values();
+            mode = modes[(mode.ordinal() + 1) % modes.length];
+        }
+        showMode();
+    }
+
+    public void selectMode(Mode selected) {
+        if (!active || selected == null) return;
+        stopUhf();
+        synchronized (modeLock) { mode = selected; }
+        showMode();
+    }
+
+    public Mode getMode() { return mode; }
+
+    private void showMode() {
+        activity.showSnackbar(mode.label, true);
+        activity.hapticUtil.click();
+        modeListener.onModeChanged(mode, !unavailable);
+    }
+
+    private void scanRfid() {
+        decodeExecutor.execute(() -> {
+            try {
+                if (!active) return;
+                if (mode == Mode.UHF) {
+                    if (uhfReading) { stopUhf(); return; }
+                    if (uhf == null) uhf = UHFReader.getUHFInstance();
+                    if (uhf.OpenConnect(this)) {
+                        uhfReading = true;
+                        notifyStatus(R.string.zkvc_scanning_uhf);
+                    } else notifyStatus(R.string.zkvc_uhf_unavailable);
+                } else if (mode == Mode.HF) {
+                    if (hf == null) hf = HFReader.getHFInstance();
+                    if (hf.OpenConnect(this)) {
+                        // SDK example: ISO14443A, all supported card types.
+                        String uid = hf.GetISO14443ASN("0", "52");
+                        if (uid != null && !uid.trim().isEmpty()) {
+                            // Some firmware returns UID synchronously instead of OutPutEPC.
+                            dispatch(uid, true);
+                        }
+                    } else notifyStatus(R.string.zkvc_hf_unavailable);
+                }
+            } catch (RuntimeException | LinkageError e) {
+                Log.e(TAG, "ZKVC RFID scan failed", e);
+                notifyStatus(R.string.zkvc_rfid_error);
+            }
+        });
+    }
+
+    private void stopUhf() {
+        uhfReading = false;
+        if (uhf != null) {
+            try { uhf.Stop(); } catch (RuntimeException | LinkageError e) { Log.w(TAG, "UHF stop", e); }
+        }
+    }
+
+    @Override public void OutPutEPC(EPCModel model) {
+        if (model == null) return;
+        dispatch(model._EPC, true);
+    }
+
+    private void dispatch(String value, boolean rfid) {
+        String normalized = value == null ? "" : value.trim();
+        if (normalized.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        if (rfid && normalized.equals(lastRfidValue) && now - lastRfidTime < 1200) return;
+        if (rfid) { lastRfidValue = normalized; lastRfidTime = now; }
+        activity.runOnUiThread(() -> {
+            if (!active || (rfid && mode == Mode.BARCODE)) return;
+            activity.hapticUtil.click();
+            activity.showSnackbar(
+                activity.getString(R.string.zkvc_scan_received, activity.getString(mode.label), normalized),
+                false
+            );
+            barcodeListener.onBarcodeRecognized(normalized, new byte[0]);
+        });
+    }
+
+    private void notifyStatus(@StringRes int message) {
+        activity.runOnUiThread(() -> { if (active) activity.showSnackbar(message, false); });
+    }
+
     static String decodeBarcode(byte[] data) {
-        if (data == null) {
-            return "";
-        }
+        if (data == null) return "";
         String value = new String(data, StandardCharsets.UTF_8).trim();
-        if (value.indexOf('\ufffd') >= 0) {
-            value = new String(data, GBK).trim();
-        }
+        if (value.indexOf('\ufffd') >= 0) value = new String(data, GBK).trim();
         return value;
     }
 
-    public interface BarcodeListener {
-        void onBarcodeRecognized(String barcode, byte[] barcodeBytes);
-    }
+    public interface BarcodeListener { void onBarcodeRecognized(String barcode, byte[] barcodeBytes); }
 }

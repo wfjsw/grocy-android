@@ -23,6 +23,7 @@ package xyz.zedler.patrick.grocy.fragment;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.widget.Button;
 import android.text.Spanned;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -37,6 +38,7 @@ import androidx.navigation.NavController;
 import androidx.navigation.NavDestination;
 import androidx.navigation.fragment.NavHostFragment;
 import com.android.volley.VolleyError;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.transition.MaterialSharedAxis;
 import xyz.zedler.patrick.grocy.R;
 import xyz.zedler.patrick.grocy.activity.MainActivity;
@@ -64,6 +66,7 @@ public class BaseFragment extends Fragment {
   private MainActivity activity;
   private ZkvcScannerUtil zkvcScannerUtil;
   private ViewUtil viewUtil;
+  private Button zkvcModeButton;
 
   @Override
   public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -76,6 +79,23 @@ public class BaseFragment extends Fragment {
     setReenterTransition(new MaterialSharedAxis(MaterialSharedAxis.Z, false));
     setReturnTransition(new MaterialSharedAxis(MaterialSharedAxis.Z, false));
     setExitTransition(new MaterialSharedAxis(MaterialSharedAxis.Z, true));
+  }
+
+  @Override
+  public void onStart() {
+    super.onStart();
+    zkvcModeButton = activity.findViewById(R.id.zkvc_mode);
+  }
+
+  @Override
+  public void onStop() {
+    if (zkvcModeButton != null) {
+      zkvcModeButton.setVisibility(Button.GONE);
+    }
+    if (this instanceof ZkvcScannerUtil.BarcodeListener && zkvcScannerUtil != null) {
+      zkvcScannerUtil.deactivate();
+    }
+    super.onStop();
   }
 
   @Override
@@ -138,17 +158,38 @@ public class BaseFragment extends Fragment {
     return false;
   }
 
+  private void showZkvcMode(ZkvcScannerUtil.Mode mode, boolean available) {
+    if (zkvcModeButton == null) return;
+    zkvcModeButton.setText(mode.label);
+    zkvcModeButton.setVisibility(available ? Button.VISIBLE : Button.GONE);
+    zkvcModeButton.setOnClickListener(v -> {
+      ZkvcScannerUtil.Mode[] modes = ZkvcScannerUtil.Mode.values();
+      String[] names = new String[modes.length];
+      for (int i = 0; i < modes.length; i++) names[i] = getString(modes[i].label);
+      new MaterialAlertDialogBuilder(requireContext())
+          .setTitle(R.string.zkvc_mode_title)
+          .setSingleChoiceItems(names, getZkvcScannerUtil().getMode().ordinal(), (dialog, which) -> {
+            getZkvcScannerUtil().selectMode(modes[which]);
+            dialog.dismiss();
+          })
+          .setNegativeButton(R.string.action_close, null)
+          .show();
+    });
+  }
+
   protected ZkvcScannerUtil getZkvcScannerUtil() {
     if (zkvcScannerUtil == null) {
       zkvcScannerUtil = new ZkvcScannerUtil(
-          requireActivity(), (ZkvcScannerUtil.BarcodeListener) this
+          (MainActivity) requireActivity(), (ZkvcScannerUtil.BarcodeListener) this,
+          (mode, available) -> showZkvcMode(mode, available)
       );
     }
     return zkvcScannerUtil;
   }
 
   public boolean onKeyUp(int keyCode, KeyEvent event) {
-    return false;
+    return this instanceof ZkvcScannerUtil.BarcodeListener
+        && getZkvcScannerUtil().onKeyUp(keyCode, event);
   }
 
   public void editObject(Object object) {}
