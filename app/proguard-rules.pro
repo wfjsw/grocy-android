@@ -94,5 +94,11 @@
 -keep class xyz.zedler.patrick.grocy.util.ZkvcScannerUtil { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 
+# The SoftEngine JNI entry points and callbacks are resolved by the vendor library.
+-keep class com.dawn.decoderapijni.** { *; }
+-keep class com.barcode.** { *; }
+-keep class com.hopeland.pda.scanner.** { *; }
+-keep class com.pda.rfid.** { *; }
+
 # The ZKVC decoder reads device properties through this hidden Android API.
 -dontwarn android.os.SystemProperties
