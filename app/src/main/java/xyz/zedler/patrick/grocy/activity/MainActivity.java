@@ -95,6 +95,7 @@ import xyz.zedler.patrick.grocy.util.ShortcutUtil;
 import xyz.zedler.patrick.grocy.util.UiUtil;
 import xyz.zedler.patrick.grocy.util.VersionUtil;
 import xyz.zedler.patrick.grocy.util.ViewUtil;
+import xyz.zedler.patrick.grocy.util.ZkvcScannerUtil;
 import xyz.zedler.patrick.grocy.web.OrbotHelper;
 
 public class MainActivity extends AppCompatActivity {
@@ -114,6 +115,7 @@ public class MainActivity extends AppCompatActivity {
   private UiUtil uiUtil;
   private boolean runAsSuperClass;
   private boolean debug;
+  private ZkvcScannerUtil startupScanner;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -150,6 +152,7 @@ public class MainActivity extends AppCompatActivity {
     clickUtil = new ClickUtil();
     hapticUtil = new HapticUtil(this);
     hapticUtil.setEnabled(PrefsUtil.areHapticsEnabled(sharedPrefs, this));
+
     netUtil = new NetUtil(this, sharedPrefs, debug, TAG);
     netUtil.createWebSocketClient();
 
@@ -272,12 +275,34 @@ public class MainActivity extends AppCompatActivity {
   }
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    if (!runAsSuperClass && startupScanner == null) {
+      startupScanner = new ZkvcScannerUtil(this, null, null);
+      startupScanner.preheat();
+    }
+  }
+
+  @Override
+  protected void onStop() {
+    if (startupScanner != null) {
+      startupScanner.destroy();
+      startupScanner = null;
+    }
+    super.onStop();
+  }
+
+  @Override
   protected void onDestroy() {
     if (networkReceiver != null) {
       unregisterReceiver(networkReceiver);
     }
     if (netUtil != null) {
       netUtil.closeWebSocketClient("fragment destroyed");
+    }
+    if (startupScanner != null) {
+      startupScanner.destroy();
+      startupScanner = null;
     }
     super.onDestroy();
   }
@@ -427,7 +452,9 @@ public class MainActivity extends AppCompatActivity {
   public boolean onKeyDown(int keyCode, KeyEvent event) {
     try {
       BaseFragment currentFragment = getCurrentFragment();
-      return currentFragment.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event);
+      return currentFragment.onKeyDown(keyCode, event)
+          || (startupScanner != null && startupScanner.onKeyDown(keyCode, event))
+          || super.onKeyDown(keyCode, event);
     } catch (Exception e) {
       Log.e(TAG, "onKeyDown: fragmentManager or currentFragment is null");
       return false;
@@ -438,7 +465,9 @@ public class MainActivity extends AppCompatActivity {
   public boolean onKeyUp(int keyCode, KeyEvent event) {
     try {
       BaseFragment currentFragment = getCurrentFragment();
-      return currentFragment.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event);
+      return currentFragment.onKeyUp(keyCode, event)
+          || (startupScanner != null && startupScanner.onKeyUp(keyCode, event))
+          || super.onKeyUp(keyCode, event);
     } catch (Exception e) {
       Log.e(TAG, "onKeyUp: fragmentManager or currentFragment is null");
       return false;

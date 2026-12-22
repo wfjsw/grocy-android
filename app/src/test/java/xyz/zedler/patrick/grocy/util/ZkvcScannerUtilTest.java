@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ZkvcScannerUtilTest {
     @Test
@@ -181,12 +182,13 @@ public class ZkvcScannerUtilTest {
         java.lang.reflect.Field device = ZkvcScannerUtil.class.getDeclaredField("scanner");
         device.setAccessible(true);
         device.set(scanner, scannerDevice);
+        setScannerReady(scanner, true);
         when(scannerDevice.decode()).thenReturn("123456".getBytes(StandardCharsets.UTF_8));
         org.junit.Assert.assertTrue(scanner.keyDownHandle(KeyManager.KEY_SCAN));
-        verify(scannerDevice, org.mockito.Mockito.timeout(1000)).startScan();
+        verify(scannerDevice, org.mockito.Mockito.timeout(1000)).decode();
         verify(scannerDevice, org.mockito.Mockito.timeout(1000)).decode();
         scanner.keyUpHandle(KeyManager.KEY_SCAN);
-        verify(scannerDevice).stopScan();
+        verify(scannerDevice).cancel();
     }
 
     @Test
@@ -297,6 +299,13 @@ public class ZkvcScannerUtilTest {
         assertEquals(false, ZkvcScannerUtil.isTriggerKey(KeyEvent.KEYCODE_ENTER));
     }
 
+    private static void setScannerReady(ZkvcScannerUtil util, boolean ready) throws Exception {
+        Field field = ZkvcScannerUtil.class.getDeclaredField("scannerReady");
+        field.setAccessible(true);
+        AtomicBoolean value = (AtomicBoolean) field.get(util);
+        value.set(ready);
+    }
+
     private static ZkvcScannerUtil activeScanner(MainActivity activity, Scanner scanner)
         throws Exception {
         SharedPreferences preferences = mock(SharedPreferences.class);
@@ -314,6 +323,18 @@ public class ZkvcScannerUtilTest {
     }
 
     @Test
+    public void preheatOnlyKeyPressStopsWithoutStartingDecode() throws Exception {
+        Scanner reader = mock(Scanner.class);
+        ZkvcScannerUtil util = activeScanner(mock(MainActivity.class), reader);
+        Field preheatOnly = ZkvcScannerUtil.class.getDeclaredField("preheatOnly");
+        preheatOnly.setAccessible(true);
+        preheatOnly.setBoolean(util, true);
+        org.junit.Assert.assertTrue(util.keyDownHandle(KeyManager.KEY_SCAN));
+        verify(reader).cancel();
+        verify(reader, never()).decode();
+    }
+
+    @Test
     public void rfidTriggerAndScanKeyDecodeBarcode() throws Exception {
         Scanner reader = mock(Scanner.class);
         when(reader.decode()).thenReturn("123".getBytes(StandardCharsets.UTF_8));
@@ -324,11 +345,12 @@ public class ZkvcScannerUtilTest {
             return null;
         }).when(activity).runOnUiThread(org.mockito.ArgumentMatchers.any());
         ZkvcScannerUtil util = activeScanner(activity, reader);
+        setScannerReady(util, true);
 
         util.keyDownHandle(KeyManager.KEY_TRIG);
         verify(reader, org.mockito.Mockito.timeout(1000)).decode();
-        util.keyDownHandle(KeyManager.KEY_SCAN);
         util.keyUpHandle(KeyManager.KEY_TRIG);
+        util.keyDownHandle(KeyManager.KEY_SCAN);
 
         verify(reader, org.mockito.Mockito.timeout(1000).times(2)).decode();
     }

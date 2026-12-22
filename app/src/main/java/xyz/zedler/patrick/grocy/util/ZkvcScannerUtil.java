@@ -22,6 +22,7 @@ import com.pda.rfid.hf.HFReader;
 import com.pda.rfid.uhf.UHF;
 import com.pda.rfid.uhf.UHFReader;
 import com.pda.scanner.ScanReader;
+import com.barcode.barcode.barcode2d.DL2DSoftDecoder;
 import com.pda.scanner.Scanner;
 import com.port.Adapt;
 import com.port.KerHandler;
@@ -61,7 +62,11 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private final ModeListener modeListener;
     private final ExecutorService decodeExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean decodeInProgress = new AtomicBoolean(false);
-    private final AtomicBoolean scannerReady = new AtomicBoolean(false);
+    private final AtomicBoolean triggerHeld = new AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicLong scanGeneration = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicBoolean scanPending = new AtomicBoolean(false);
+    private static final AtomicBoolean sharedScannerReady = new AtomicBoolean(false);
+    private final AtomicBoolean scannerReady = sharedScannerReady;
     private final Object modeLock = new Object();
 
     private Scanner scanner;
@@ -72,6 +77,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private boolean receiverRegistered;
     private Mode mode = Mode.BARCODE;
     private boolean active;
+    private boolean preheatOnly;
     private boolean unavailable;
     private boolean uhfReading;
     private String lastRfidValue;
@@ -111,8 +117,29 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         this.preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
     }
 
+    public void preheat() {
+        preheatOnly = true;
+        try {
+            Adapt.init(vendorContext);
+            keyManager = Adapt.getKeymanagerInstance();
+            if (keyManager != null) {
+                keyManager.setKeyHandler(this);
+                active = true;
+            }
+            if (scanner == null) scanner = ScanReader.getScannerInstance();
+            if (scanner != null && scanner.open(vendorContext)) {
+                scanner.enableBlockScankey(true);
+                decodeExecutor.execute(this::initializeBarcode);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Log.w(TAG, "Unable to preheat ZKVC scanner", e);
+        }
+    }
+
     public void activate() {
-        if (active || unavailable) return;
+        if (active && !preheatOnly) return;
+        preheatOnly = false;
+        if (unavailable) return;
         if (!isHfEnabled() && mode == Mode.HF) mode = Mode.BARCODE;
         try {
             Adapt.init(vendorContext);
@@ -122,7 +149,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                 keyManager.setKeyHandler(this);
                 Log.i(TAG, "HY830 key handler registered");
             }
-            scanner = ScanReader.getScannerInstance();
+            if (scanner == null) scanner = ScanReader.getScannerInstance();
             Log.i(TAG, "Opening scanner; scanner=" + (scanner == null ? "null" : scanner.getClass().getSimpleName()));
             if (scanner == null || !scanner.open(vendorContext)) {
                 closeScanner();
@@ -130,7 +157,12 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                 active = true;
             } else {
                 scanner.enableBlockScankey(false);
+                Intent open = new Intent("com.barcode.scanner.action.OPEN_BARCODE_RFID");
+                open.setPackage("com.barcode.scanner");
+                activity.sendBroadcast(open);
                 active = true;
+                if (!scannerReady.get()) decodeExecutor.execute(this::initializeBarcode);
+                else decodeExecutor.execute(this::configureUpcA);
             }
             showMode();
         } catch (RuntimeException | LinkageError e) {
@@ -150,7 +182,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         unregisterVendorReceiver();
         closeRfid();
         try {
-            if (scanner != null) { stopBarcodeLight(); scanner.cancel(); }
+            if (scanner != null) { stopBarcodeLight(); }
         } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to cancel ZKVC scan", e); }
         try {
             if (scanner != null) scanner.enableBlockScankey(true);
@@ -217,6 +249,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     private void closeScanner() {
+        scannerReady.set(false);
         try { if (scanner != null) scanner.close(); }
         catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to close scanner", e); }
     }
@@ -238,6 +271,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
 
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (!active || !isTriggerKey(keyCode)) return false;
+        if (preheatOnly) { stopBarcodeLight(); return true; }
         if (event.getRepeatCount() > 0) return true;
         if (mode == Mode.BARCODE) return scanBarcode();
         scanRfid();
@@ -247,14 +281,19 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     private boolean scanBarcode() {
         if (!active || scanner == null) return false;
         Log.i(TAG, "Barcode trigger received; scanner=" + scanner.getClass().getSimpleName());
-        if (!decodeInProgress.compareAndSet(false, true)) return true;
+        triggerHeld.set(true);
+        if (scannerReady.get()) {
+            if (!decodeInProgress.compareAndSet(false, true)) return true;
+        } else {
+            scanPending.set(true);
+        }
         decodeExecutor.execute(() -> {
             try {
                 if (!active || mode != Mode.BARCODE || scanner == null) return;
-                startBarcodeLight();
-                if (!active || mode != Mode.BARCODE || scanner == null) return;
+                long generation = scanGeneration.get();
+                if (!scannerReady.get() || !triggerHeld.get()) return;
                 byte[] data = scanner.decode();
-                dispatch(decodeBarcode(data), false);
+                if (triggerHeld.get() && generation == scanGeneration.get()) dispatch(decodeBarcode(data), false);
             } catch (RuntimeException | LinkageError e) {
                 Log.e(TAG, "ZKVC barcode scan failed", e);
             } finally { decodeInProgress.set(false); }
@@ -262,8 +301,8 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         return true;
     }
 
-    private void startBarcodeLight() {
-        if (scannerReady.get()) return;
+    private void initializeBarcode() {
+        configureUpcA();
         releaseCameraPreview();
         Intent cameraState = new Intent("com.barcode.CameraOpenState");
         cameraState.setPackage("com.barcode.reboot");
@@ -274,13 +313,33 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         activity.sendBroadcast(open);
         android.os.SystemClock.sleep(3000);
         scannerReady.set(true);
+        Log.i(TAG, "Barcode engine ready");
+        if (triggerHeld.get()) startBarcodeScan();
+    }
+
+    private void configureUpcA() {
         try {
-            java.lang.reflect.Method start = scanner.getClass().getMethod("startScan");
-            start.invoke(scanner);
-            Log.i(TAG, "Barcode scan started");
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            Log.i(TAG, "Barcode scan starts through decode");
+            DL2DSoftDecoder decoder = DL2DSoftDecoder.getInstance();
+            decoder.open(vendorContext);
+            boolean check = decoder.ScanSet("UPCA", "TrsmtChkChar", "1");
+            boolean system = decoder.ScanSet("UPCA", "SysData", "1");
+            boolean mode = decoder.ScanSet("UPCA", "OnlyData", "0");
+            Log.i(TAG, "UPC-A full output: check=" + check + ", system=" + system + ", mode=" + mode);
+        } catch (RuntimeException | LinkageError e) {
+            Log.w(TAG, "Unable to enable full UPC-A output", e);
         }
+    }
+
+    private void startBarcodeScan() {
+        if (!triggerHeld.get()) return;
+        if (!scannerReady.get()) { if (triggerHeld.get()) scanPending.set(true); return; }
+        Intent start = new Intent("com.barcode.scanner.action.START_BARCODE_RFID");
+        start.setComponent(new android.content.ComponentName("com.barcode.scanner", "com.barcode.scanner.receiver.MainBroadcastReceiver"));
+        start.putExtra("function", 2);
+        start.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        android.content.Context base = vendorContext.getBaseContext();
+        if (base != null) base.sendBroadcast(start);
+        Log.i(TAG, "Barcode scan started via vendor broadcast");
     }
 
     private void releaseCameraPreview() {
@@ -300,17 +359,26 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
 
     private void stopBarcodeLight() {
         if (scanner == null) return;
-        try {
-            java.lang.reflect.Method stop = scanner.getClass().getMethod("stopScan");
-            stop.invoke(scanner);
-            Log.i(TAG, "Barcode scan stopped");
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            Log.i(TAG, "Barcode scan stop is handled by decode");
-        }
+        triggerHeld.set(false);
+        scanGeneration.incrementAndGet();
+        scanPending.set(false);
+        decodeInProgress.set(false);
+        try { scanner.cancel(); } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to cancel barcode decode", e); }
+        Intent stop = new Intent("com.barcode.scanner.action.STOP_BARCODE_RFID");
+        stop.setComponent(new android.content.ComponentName("com.barcode.scanner", "com.barcode.scanner.receiver.MainBroadcastReceiver"));
+        stop.putExtra("function", 2);
+        stop.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        android.content.Context base = vendorContext.getBaseContext();
+        if (base != null) base.sendBroadcast(stop);
+        Log.i(TAG, "Barcode scan stopped via vendor broadcast");
     }
 
     @Override public boolean keyDownHandle(int key) {
         if (!active) return false;
+        if (preheatOnly) {
+            if (key == KeyManager.KEY_TRIG || key == KeyManager.KEY_SCAN || key == KeyManager.KEY_R1 || key == KeyManager.KEY_R2) { stopBarcodeLight(); return true; }
+            return false;
+        }
         Log.i(TAG, "Vendor key down=" + key + ", mode=" + mode);
         if (key == KeyManager.KEY_L1 || key == KeyManager.KEY_L2) {
             activity.runOnUiThread(this::nextMode);
@@ -343,6 +411,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (active && preheatOnly && isTriggerKey(keyCode)) { stopBarcodeLight(); return true; }
         if (active && mode == Mode.BARCODE && isTriggerKey(keyCode)) { stopBarcodeLight(); return true; }
         if (active && uhfReading && isTriggerKey(keyCode)) { stopUhf(); return true; }
         return active && isTriggerKey(keyCode);

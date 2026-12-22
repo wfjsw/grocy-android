@@ -152,10 +152,9 @@ public class BaseFragment extends Fragment {
   }
 
   public boolean onKeyDown(int keyCode, KeyEvent event) {
-    if (this instanceof ZkvcScannerUtil.BarcodeListener) {
-      return getZkvcScannerUtil().onKeyDown(keyCode, event);
-    }
-    return false;
+    return this instanceof ZkvcScannerUtil.BarcodeListener
+        ? getZkvcScannerUtil().onKeyDown(keyCode, event)
+        : false;
   }
 
   private void showZkvcMode(ZkvcScannerUtil.Mode mode, boolean available) {

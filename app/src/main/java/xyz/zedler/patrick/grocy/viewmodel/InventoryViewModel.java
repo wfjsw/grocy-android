@@ -275,12 +275,7 @@ public class InventoryViewModel extends BaseViewModel {
 
   public void onBarcodeRecognized(String barcode) {
     if (formData.getProductDetailsLive().getValue() != null) {
-      if (ProductBarcode.getFromBarcode(barcodes, barcode) == null) {
-        formData.getBarcodeLive().setValue(barcode);
-      } else {
-        showMessage(R.string.msg_clear_form_first);
-      }
-      return;
+      formData.clearForm();
     }
     Product product = null;
     Grocycode grocycode = GrocycodeUtil.getGrocycode(barcode);

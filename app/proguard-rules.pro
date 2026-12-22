@@ -93,3 +93,6 @@
 -keep class com.pda.rfid.hf.HF { *; }
 -keep class xyz.zedler.patrick.grocy.util.ZkvcScannerUtil { *; }
 -keepclasseswithmembernames class * { native <methods>; }
+
+# The ZKVC decoder reads device properties through this hidden Android API.
+-dontwarn android.os.SystemProperties
