@@ -188,7 +188,9 @@ public class ZkvcScannerUtilTest {
         verify(scannerDevice, org.mockito.Mockito.timeout(1000)).decode();
         verify(scannerDevice, org.mockito.Mockito.timeout(1000)).decode();
         scanner.keyUpHandle(KeyManager.KEY_SCAN);
-        verify(scannerDevice).cancel();
+        org.mockito.InOrder stopOrder = org.mockito.Mockito.inOrder(scannerDevice);
+        stopOrder.verify(scannerDevice).stopScan();
+        stopOrder.verify(scannerDevice).cancel();
     }
 
     @Test

@@ -363,6 +363,13 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         scanGeneration.incrementAndGet();
         scanPending.set(false);
         decodeInProgress.set(false);
+        try {
+            java.lang.reflect.Method stopScan = scanner.getClass().getMethod("stopScan");
+            stopScan.invoke(scanner);
+            Log.i(TAG, "Barcode scan stopped directly");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.d(TAG, "Direct stopScan is not available", e);
+        }
         try { scanner.cancel(); } catch (RuntimeException | LinkageError e) { Log.w(TAG, "Unable to cancel barcode decode", e); }
         Intent stop = new Intent("com.barcode.scanner.action.STOP_BARCODE_RFID");
         stop.setComponent(new android.content.ComponentName("com.barcode.scanner", "com.barcode.scanner.receiver.MainBroadcastReceiver"));
