@@ -185,6 +185,7 @@ public final class Constants {
       public final static String BARCODE_FORMATS = "barcode_formats";
       public final static String EXTERNAL_SCANNER = "external_scanner";
       public final static String ZKVC_HF_ENABLED = "zkvc_hf_enabled";
+    public final static String ZKVC_SCANNER_ENABLED = "zkvc_scanner_enabled";
     }
 
     public final static class STOCK {
@@ -307,6 +308,7 @@ public final class Constants {
       ));
       public final static boolean EXTERNAL_SCANNER = false;
       public final static boolean ZKVC_HF_ENABLED = false;
+    public final static boolean ZKVC_SCANNER_ENABLED = false;
     }
 
     public final static class STOCK {

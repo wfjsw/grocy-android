@@ -117,7 +117,12 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         this.preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
     }
 
+    public boolean isZkvcScannerEnabled() {
+        return preferences.getBoolean(Constants.SETTINGS.SCANNER.ZKVC_SCANNER_ENABLED, Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_SCANNER_ENABLED);
+    }
+
     public void preheat() {
+        if (!isZkvcScannerEnabled()) return;
         preheatOnly = true;
         try {
             Adapt.init(vendorContext);
@@ -137,6 +142,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
     }
 
     public void activate() {
+        if (!isZkvcScannerEnabled()) return;
         if (active && !preheatOnly) return;
         preheatOnly = false;
         if (unavailable) return;

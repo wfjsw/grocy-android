@@ -105,7 +105,7 @@ public class FormDataTransfer {
         SETTINGS_DEFAULT.STOCK.DECIMAL_PLACES_AMOUNT
     );
     scannerVisibilityLive = new MutableLiveData<>(false);
-    if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !args
+    if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !getZkvcScannerEnabled() && !args
         .getCloseWhenFinished()) {
       scannerVisibilityLive.setValue(true);
     }
@@ -574,6 +574,10 @@ public class FormDataTransfer {
         PREF.CAMERA_SCANNER_VISIBLE_TRANSFER,
         false
     );
+  }
+
+  public boolean getZkvcScannerEnabled() {
+    return sharedPrefs.getBoolean(Constants.SETTINGS.SCANNER.ZKVC_SCANNER_ENABLED, Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_SCANNER_ENABLED);
   }
 
   public boolean getExternalScannerEnabled() {

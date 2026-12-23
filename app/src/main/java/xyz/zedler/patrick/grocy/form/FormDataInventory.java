@@ -134,7 +134,7 @@ public class FormDataInventory {
         SETTINGS_DEFAULT.STOCK.DECIMAL_PLACES_PRICES_INPUT
     );
     scannerVisibilityLive = new MutableLiveData<>(false);
-    if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !args
+    if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !getZkvcScannerEnabled() && !args
         .getCloseWhenFinished()) {
       scannerVisibilityLive.setValue(true);
     }
@@ -926,6 +926,10 @@ public class FormDataInventory {
         PREF.CAMERA_SCANNER_VISIBLE_INVENTORY,
         false
     );
+  }
+
+  public boolean getZkvcScannerEnabled() {
+    return sharedPrefs.getBoolean(Constants.SETTINGS.SCANNER.ZKVC_SCANNER_ENABLED, Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_SCANNER_ENABLED);
   }
 
   public boolean getExternalScannerEnabled() {

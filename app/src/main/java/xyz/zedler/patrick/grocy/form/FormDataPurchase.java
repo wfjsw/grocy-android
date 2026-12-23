@@ -158,10 +158,10 @@ public class FormDataPurchase {
     shoppingListItemLive = new MutableLiveData<>();
     pendingProductLive = new MutableLiveData<>();
     scannerVisibilityLive = new MutableLiveData<>(false);
-    if (args.getStartWithScanner() && !getExternalScannerEnabled() && !args
+    if (args.getStartWithScanner() && !getExternalScannerEnabled() && !getZkvcScannerEnabled() && !args
         .getCloseWhenFinished() && args.getStoredPurchaseId() == null) {
       scannerVisibilityLive.setValue(true);
-    } else if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !args
+    } else if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !getZkvcScannerEnabled() && !args
         .getCloseWhenFinished() && args.getStoredPurchaseId() == null) {
       scannerVisibilityLive.setValue(true);
     }
@@ -994,6 +994,10 @@ public class FormDataPurchase {
         Constants.PREF.CAMERA_SCANNER_VISIBLE_PURCHASE,
         false
     );
+  }
+
+  public boolean getZkvcScannerEnabled() {
+    return sharedPrefs.getBoolean(Constants.SETTINGS.SCANNER.ZKVC_SCANNER_ENABLED, Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_SCANNER_ENABLED);
   }
 
   public boolean getExternalScannerEnabled() {

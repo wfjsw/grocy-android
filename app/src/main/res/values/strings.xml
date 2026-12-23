@@ -78,7 +78,7 @@
   <string name="zkvc_hf_enabled">Enable HF RFID (optional hardware)</string>
   <string name="setting_zkvc_hf_enabled">ZKV830 HF RFID</string>
   <string name="setting_zkvc_hf_enabled_description">Enable the optional HF reader. Off by default because some ZKV830 models do not have HF; UHF and barcode scanning remain available.</string>
-  <string name="zkvc_scan_received">%1$s: %2$s</string>
+  <string name="setting_zkvc_scanner">Use ZKVC hardware scanner</string><string name="setting_zkvc_scanner_description">Use the built-in scanner keys and keep the camera scanner off.</string><string name="zkvc_scan_received">%1$s: %2$s</string>
   <string name="zkvc_scanning_uhf">UHF RFID scanning; press right/trigger again to stop</string>
   <string name="zkvc_uhf_unavailable">UHF RFID is unavailable</string>
   <string name="zkvc_hf_unavailable">HF RFID is unavailable</string>

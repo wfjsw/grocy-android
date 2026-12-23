@@ -106,10 +106,10 @@ public class FormDataRecipeEditIngredientEdit {
     productNameErrorLive = new MutableLiveData<>();
     barcodeLive = new MutableLiveData<>();
     scannerVisibilityLive = new MutableLiveData<>(false);
-    if (args.getStartWithScanner() && !getExternalScannerEnabled() && !args
+    if (args.getStartWithScanner() && !getExternalScannerEnabled() && !getZkvcScannerEnabled() && !args
             .getCloseWhenFinished()) {
       scannerVisibilityLive.setValue(true);
-    } else if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !args
+    } else if (getCameraScannerWasVisibleLastTime() && !getExternalScannerEnabled() && !getZkvcScannerEnabled() && !args
             .getCloseWhenFinished()) {
       scannerVisibilityLive.setValue(true);
     }
@@ -461,6 +461,10 @@ public class FormDataRecipeEditIngredientEdit {
             Constants.PREF.CAMERA_SCANNER_VISIBLE_RECIPE,
             false
     );
+  }
+
+  public boolean getZkvcScannerEnabled() {
+    return sharedPrefs.getBoolean(Constants.SETTINGS.SCANNER.ZKVC_SCANNER_ENABLED, Constants.SETTINGS_DEFAULT.SCANNER.ZKVC_SCANNER_ENABLED);
   }
 
   public boolean getExternalScannerEnabled() {
