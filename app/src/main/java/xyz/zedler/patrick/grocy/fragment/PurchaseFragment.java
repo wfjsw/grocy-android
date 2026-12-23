@@ -491,6 +491,7 @@ public class PurchaseFragment extends BaseFragment implements BarcodeListener, H
   }
 
   public void focusProductInputIfNecessary() {
+    if (viewModel.getFormData().getZkvcScannerEnabled()) return;
     if (!viewModel.isQuickModeEnabled() || viewModel.getFormData().isScannerVisible()) {
       return;
     }

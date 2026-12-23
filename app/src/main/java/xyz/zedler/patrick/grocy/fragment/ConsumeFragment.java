@@ -423,6 +423,7 @@ public class ConsumeFragment extends BaseFragment implements BarcodeListener, Ho
   }
 
   public void focusProductInputIfNecessary() {
+    if (viewModel.getFormData().getZkvcScannerEnabled()) return;
       if (!viewModel.isQuickModeEnabled() || viewModel.getFormData().isScannerVisible()) {
           return;
       }

@@ -376,6 +376,7 @@ public class InventoryFragment extends BaseFragment implements BarcodeListener, 
   }
 
   public void focusProductInputIfNecessary() {
+    if (viewModel.getFormData().getZkvcScannerEnabled()) return;
     if (!viewModel.isQuickModeEnabled() || viewModel.getFormData().isScannerVisible()) {
       return;
     }
