@@ -162,7 +162,8 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
                 // RFID-capable models need not have a barcode head.
                 active = true;
             } else {
-                scanner.enableBlockScankey(false);
+                // Keep the vendor service from scanning on its own; Grocy drives decode() itself.
+                scanner.enableBlockScankey(true);
                 Intent open = new Intent("com.barcode.scanner.action.OPEN_BARCODE_RFID");
                 open.setPackage("com.barcode.scanner");
                 activity.sendBroadcast(open);
@@ -320,7 +321,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         android.os.SystemClock.sleep(3000);
         scannerReady.set(true);
         Log.i(TAG, "Barcode engine ready");
-        if (triggerHeld.get()) startBarcodeScan();
+        // A key press during warm-up is already queued as a decode() task on this executor.
     }
 
     private void configureUpcA() {
@@ -538,6 +539,20 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         dispatch(model._EPC, true);
     }
 
+    private void vibrateScanFeedback() {
+        try {
+            android.os.Vibrator vibrator = (android.os.Vibrator) activity.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            if (vibrator == null || !vibrator.hasVibrator()) return;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(80, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                vibrator.vibrate(80);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to vibrate for scan result", e);
+        }
+    }
+
     private void dispatch(String value, boolean rfid) {
         String normalized = value == null ? "" : value.trim();
         if (normalized.isEmpty()) return;
@@ -546,7 +561,7 @@ public class ZkvcScannerUtil implements IAsynchronousMessage, KerHandler {
         if (rfid) { lastRfidValue = normalized; lastRfidTime = now; }
         activity.runOnUiThread(() -> {
             if (!active || (rfid && mode == Mode.BARCODE)) return;
-            activity.hapticUtil.click();
+            vibrateScanFeedback();
             activity.showSnackbar(
                 activity.getString(R.string.zkvc_scan_received, activity.getString(mode.label), normalized),
                 false
